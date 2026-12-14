@@ -6,6 +6,10 @@
 
 # 🍸 PUKEY Online
 
+<p>
+  🌐 <b>English</b> &nbsp;|&nbsp; <a href="README.ru.md">Русский</a>
+</p>
+
 **Online multiplayer mod & launcher for _Drunken Goddess Reflux_ (_PUKEY GODDESS SHOT TRICK_)**
 
 Play 1v1 online with a friend directly inside the original game — over **Steam** (no port forwarding or VPN required) or **LAN**.
