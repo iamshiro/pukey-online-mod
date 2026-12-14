@@ -547,7 +547,7 @@ public sealed class MainForm : Form
     {
         if (IsHostRole()) return;
 
-        if (_sidecarProcess is { HasExited: false })
+        if (IsProcessAlive(_sidecarProcess))
         {
             SendSidecarCommand($"reconnect {_lastMatchId} {_lastSeq}");
             PushToast($"Отправлен запрос переподключения (seq={_lastSeq})", "info");
@@ -766,9 +766,10 @@ public sealed class MainForm : Form
         {
             if (!IsDisposed)
             {
+                int? exitCode = TryGetExitCode(proc);
                 BeginInvoke(() =>
                 {
-                    AppendLog($"Sidecar завершился (код {proc.ExitCode}).");
+                    AppendLog(exitCode.HasValue ? $"Sidecar завершился (код {exitCode.Value})." : "Sidecar завершился.");
                     if (_sidecarProcess == proc)
                     {
                         _sidecarProcess = null;
@@ -912,15 +913,30 @@ public sealed class MainForm : Form
         }
     }
 
+    private static bool IsProcessAlive(Process? proc)
+    {
+        if (proc is null) return false;
+        try { return !proc.HasExited; }
+        catch { return false; }
+    }
+
+    private static int? TryGetExitCode(Process? proc)
+    {
+        if (proc is null) return null;
+        try { return proc.ExitCode; }
+        catch { return null; }
+    }
+
     private void SendLobbyCommand(string command)
     {
-        if (_sidecarProcess is not { HasExited: false } proc) return;
+        var proc = _sidecarProcess;
+        if (!IsProcessAlive(proc)) return;
         try
         {
-            proc.StandardInput.WriteLine(command);
+            proc!.StandardInput.WriteLine(command);
             proc.StandardInput.Flush();
         }
-        catch (IOException ex)
+        catch (Exception ex)
         {
             AppendLog("[ERR] " + ex.Message);
         }
@@ -928,13 +944,14 @@ public sealed class MainForm : Form
 
     private void SendSidecarCommand(string cmd)
     {
-        if (string.IsNullOrEmpty(cmd) || _sidecarProcess is null || _sidecarProcess.HasExited)
+        var proc = _sidecarProcess;
+        if (string.IsNullOrEmpty(cmd) || !IsProcessAlive(proc))
             return;
 
         try
         {
-            _sidecarProcess.StandardInput.WriteLine(cmd);
-            _sidecarProcess.StandardInput.Flush();
+            proc!.StandardInput.WriteLine(cmd);
+            proc.StandardInput.Flush();
             AppendLog($"> {cmd}");
         }
         catch (Exception ex)
@@ -956,23 +973,24 @@ public sealed class MainForm : Form
             _syncServer = null;
         }
 
-        if (_sidecarProcess is not null)
+        var procToStop = _sidecarProcess;
+        _sidecarProcess = null;
+        if (procToStop is not null)
         {
             try
             {
-                if (!_sidecarProcess.HasExited)
+                if (!procToStop.HasExited)
                 {
-                    try { _sidecarProcess.StandardInput.WriteLine("leave"); } catch { /* ignore */ }
-                    if (!_sidecarProcess.WaitForExit(1000))
-                        _sidecarProcess.Kill(entireProcessTree: true);
+                    try { procToStop.StandardInput.WriteLine("leave"); } catch { /* ignore */ }
+                    if (!procToStop.WaitForExit(1000))
+                        procToStop.Kill(entireProcessTree: true);
                 }
             }
             catch
             {
                 // Ignore cleanup error.
             }
-            _sidecarProcess.Dispose();
-            _sidecarProcess = null;
+            try { procToStop.Dispose(); } catch { /* ignore */ }
             AppendLog("Sidecar остановлен.");
         }
 
@@ -1132,7 +1150,7 @@ public sealed class MainForm : Form
             type = "state",
             config = _config,
             running = _isRunning,
-            sidecarAlive = _sidecarProcess is { HasExited: false },
+            sidecarAlive = IsProcessAlive(_sidecarProcess),
             lanIps = GetLocalLanIpv4Addresses(),
             gameDirValid = GameModInstaller.IsValidGameDirectory(_config.GameDirectory),
             ue4ssInstalled = GameModInstaller.IsUe4ssInstalled(_config.GameDirectory),
