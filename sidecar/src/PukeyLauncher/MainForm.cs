@@ -398,6 +398,8 @@ public sealed class MainForm : Form
             if (prev != _config.ShowUe4ssConsole && GameModInstaller.IsValidGameDirectory(_config.GameDirectory))
                 GameModInstaller.ConfigureUe4ssConsole(_config.GameDirectory, _config.ShowUe4ssConsole, AppendLog);
         }
+        if (el.TryGetProperty("language", out p) && p.GetString() is string lang)
+            _config.Language = lang.Equals("en", StringComparison.OrdinalIgnoreCase) ? "en" : "ru";
     }
 
     private void ResetConfig()

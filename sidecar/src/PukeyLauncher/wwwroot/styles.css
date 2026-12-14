@@ -205,6 +205,23 @@ html, body {
   filter: brightness(1.15);
 }
 
+.pill-lang {
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 8px;
+  transition: border-color 0.14s, color 0.14s;
+}
+
+.pill-lang:hover {
+  border-color: var(--pink);
+  color: #fff;
+}
+
 .pill-overlay {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border-subtle);

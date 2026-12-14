@@ -29,20 +29,21 @@
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="lobby" role="tab" aria-selected="true">
           <span class="tab-icon">🎮</span>
-          <span>Игра</span>
+          <span data-i18n="tabPlay">Игра</span>
         </button>
         <button class="tab" data-tab="settings" role="tab" aria-selected="false">
           <span class="tab-icon">⚙</span>
-          <span>Настройки</span>
+          <span data-i18n="tabSettings">Настройки</span>
         </button>
         <button class="tab" data-tab="console" role="tab" aria-selected="false">
           <span class="tab-icon">&gt;_</span>
-          <span>Консоль</span>
+          <span data-i18n="tabConsole">Консоль</span>
         </button>
       </nav>
 
       <div class="topbar-right">
         <div class="status-pills">
+          <button class="pill pill-lang" id="btn-lang" type="button" title="Switch language (RU / EN)">RU</button>
           <button class="pill pill-update hidden" id="btn-hdr-update" type="button" title="Установить новую версию с GitHub">
             ⬆ Обновить
           </button>
@@ -72,10 +73,10 @@
         <div class="lobby-content">
           <div class="section-head">
             <div class="eyebrow">//// PUKEY ONLINE</div>
-            <h1 class="page-title">ОНЛАЙН-МАТЧ <span class="slash">//</span></h1>
+            <h1 class="page-title"><span data-i18n="pageTitle">ОНЛАЙН-МАТЧ</span> <span class="slash">//</span></h1>
             <div class="subtitle-row">
               <span class="page-subtitle" id="lobby-subtitle">Подключение через Steam</span>
-              <button class="link-btn" id="btn-change-transport" type="button">сменить режим →</button>
+              <button class="link-btn" id="btn-change-transport" type="button" data-i18n="changeMode">сменить режим →</button>
             </div>
           </div>
 
@@ -83,7 +84,7 @@
           <div class="stepper" id="stepper">
             <div class="step active" id="step-1">
               <span class="step-num">1</span>
-              <span class="step-label">Роль и запуск</span>
+              <span class="step-label" data-i18n="step1">Роль и запуск</span>
             </div>
             <div class="step-line"></div>
             <div class="step" id="step-2">
@@ -93,12 +94,12 @@
             <div class="step-line"></div>
             <div class="step" id="step-3">
               <span class="step-num">3</span>
-              <span class="step-label">Готовность</span>
+              <span class="step-label" data-i18n="step3">Готовность</span>
             </div>
             <div class="step-line"></div>
             <div class="step" id="step-4">
               <span class="step-num">4</span>
-              <span class="step-label">Матч</span>
+              <span class="step-label" data-i18n="step4">Матч</span>
             </div>
           </div>
 
@@ -108,9 +109,9 @@
               <div class="role-icon">👑</div>
               <div class="role-body">
                 <div class="role-badge-row">
-                  <span class="role-badge role-badge-host">Host (Игрок A)</span>
+                  <span class="role-badge role-badge-host" data-i18n="hostBadge">Host (Игрок A)</span>
                 </div>
-                <div class="role-title">Создать комнату</div>
+                <div class="role-title" data-i18n="hostTitle">Создать комнату</div>
               </div>
             </button>
 
@@ -118,9 +119,9 @@
               <div class="role-icon">🥃</div>
               <div class="role-body">
                 <div class="role-badge-row">
-                  <span class="role-badge role-badge-guest">Guest (Игрок B)</span>
+                  <span class="role-badge role-badge-guest" data-i18n="guestBadge">Guest (Игрок B)</span>
                 </div>
-                <div class="role-title">Присоединиться</div>
+                <div class="role-title" data-i18n="guestTitle">Присоединиться</div>
               </div>
             </button>
           </div>
@@ -189,7 +190,7 @@
             <!-- Left: 2 Player Slots -->
             <div class="glass-card lobby-card">
               <div class="card-header">
-                <span class="card-title">👥 Игроки в комнате</span>
+                <span class="card-title" data-i18n="playersTitle">👥 Игроки в комнате</span>
                 <span class="mono-muted" id="room-raw-badge">Вне комнаты</span>
               </div>
 
@@ -200,7 +201,7 @@
                   <div class="slot-info">
                     <div class="slot-name">
                       <span>Host (A)</span>
-                      <span class="slot-you hidden" id="tag-host-you">Вы</span>
+                      <span class="slot-you hidden" id="tag-host-you" data-i18n="youTag">Вы</span>
                       <span class="role-crown">👑</span>
                     </div>
                     <div class="slot-meta" id="slot-host-meta">Готов к запуску</div>
@@ -217,7 +218,7 @@
                   <div class="slot-info">
                     <div class="slot-name">
                       <span>Guest (B)</span>
-                      <span class="slot-you hidden" id="tag-guest-you">Вы</span>
+                      <span class="slot-you hidden" id="tag-guest-you" data-i18n="youTag">Вы</span>
                     </div>
                     <div class="slot-meta" id="slot-guest-meta">Ожидает подключения…</div>
                   </div>
@@ -233,7 +234,7 @@
             <div class="side-stack">
               <div class="glass-card match-card">
                 <div class="card-header">
-                  <span class="card-title">🎮 Статус матча</span>
+                  <span class="card-title" data-i18n="matchStatusTitle">🎮 Статус матча</span>
                 </div>
                 <div class="match-banner" id="match-banner">
                   <span class="hatch">/////</span>
@@ -244,7 +245,7 @@
 
               <div class="glass-card outcome-card">
                 <div class="card-header">
-                  <span class="card-title">🏆 Итог матча</span>
+                  <span class="card-title" data-i18n="outcomeTitle">🏆 Итог матча</span>
                 </div>
                 <div class="outcome-box" id="outcome-box">
                   <span class="outcome-empty" id="outcome-text">— Нет результатов —</span>
@@ -270,26 +271,26 @@
             <!-- Step 2 CTA: Launch Game -->
             <button class="btn btn-cta-pink" id="btn-launch-game">
               <span>▷</span>
-              <span>Запустить игру</span>
+              <span data-i18n="launchGame">Запустить игру</span>
             </button>
 
             <!-- Step 2b CTA: Steam Invite (Host + Steam + running) -->
             <button class="btn btn-cta-steam hidden" id="btn-steam-invite">
               <span>✦</span>
-              <span>Пригласить через Steam</span>
+              <span data-i18n="inviteSteam">Пригласить через Steam</span>
             </button>
 
             <!-- Stop / Leave (only when running) -->
             <button class="btn btn-cta-stop hidden" id="btn-stop">
               <span>■</span>
-              <span>Остановить</span>
+              <span data-i18n="stopBtn">Остановить</span>
             </button>
           </div>
         </div>
 
         <!-- Bottom Collapsed Console Drawer Bar -->
         <button class="console-peek" id="btn-open-console" type="button" title="Открыть консоль разработчика">
-          <span class="console-peek-title">&gt;_ Консоль</span>
+          <span class="console-peek-title" data-i18n="consolePeek">&gt;_ Консоль</span>
           <span class="console-peek-last mono" id="console-last-line">Готово к работе.</span>
           <span class="console-peek-arrow">⌃</span>
         </button>
@@ -300,23 +301,23 @@
         <img class="settings-art" src="assets/settings-gg.png" alt="" draggable="false" />
         <div class="settings-wrap">
           <div class="section-head compact">
-            <h1 class="page-title">⚙ Настройки лаунчера</h1>
-            <p class="page-subtitle">Путь к игре, установка мода, способ подключения и сетевые порты.</p>
+            <h1 class="page-title" data-i18n="settingsTitle">⚙ Настройки лаунчера</h1>
+            <p class="page-subtitle" data-i18n="settingsSub">Путь к игре, установка мода, способ подключения и сетевые порты.</p>
           </div>
 
           <!-- Game Dir Card -->
           <div class="glass-card settings-card">
             <div class="settings-card-top">
               <div>
-                <div class="settings-card-title">📁 Папка игры: <span class="accent-pink">PUKEY_GODDESS_SHOT_TRICK</span></div>
-                <div class="settings-card-desc">Корневая папка с игрой (Steam / локальная копия).</div>
+                <div class="settings-card-title"><span data-i18n="gameDirLabel">📁 Папка игры:</span> <span class="accent-pink">PUKEY_GODDESS_SHOT_TRICK</span></div>
+                <div class="settings-card-desc" data-i18n="gameDirDesc">Корневая папка с игрой (Steam / локальная копия).</div>
               </div>
               <span class="pill pill-game-status" id="set-game-status">✓ Игра найдена</span>
             </div>
             <div class="input-row">
               <input type="text" id="set-game-dir" class="input-neon grow mono" placeholder="D:\SteamLibrary\steamapps\common\PUKEY_GODDESS_SHOT_TRICK" />
-              <button class="btn btn-subtle" id="btn-detect-game">↻ Найти авто</button>
-              <button class="btn btn-subtle" id="btn-browse-game">📂 Обзор...</button>
+              <button class="btn btn-subtle" id="btn-detect-game" data-i18n="autoDetect">↻ Найти авто</button>
+              <button class="btn btn-subtle" id="btn-browse-game" data-i18n="browse">📂 Обзор...</button>
             </div>
           </div>
 
@@ -324,8 +325,8 @@
           <div class="glass-card settings-card">
             <div class="settings-card-top">
               <div>
-                <div class="settings-card-title">📦 Мод и UE4SS: <span class="accent-pink">PUKEY Online</span></div>
-                <div class="settings-card-desc">Автоустановка UE4SS, обновление мода и проверка релизов на GitHub.</div>
+                <div class="settings-card-title"><span data-i18n="modCardTitle">📦 Мод и UE4SS:</span> <span class="accent-pink">PUKEY Online</span></div>
+                <div class="settings-card-desc" data-i18n="modCardDesc">Автоустановка UE4SS, обновление мода и проверка релизов на GitHub.</div>
               </div>
               <div class="mod-row-right">
                 <span class="pill pill-game-status" id="set-ue4ss-status">✓ UE4SS</span>
@@ -336,11 +337,11 @@
             <div class="input-row" style="justify-content: space-between; flex-wrap: wrap;">
               <label class="checkbox-neon">
                 <input type="checkbox" id="chk-ue4ss-console" />
-                <span>Показывать дебаг-окна UE4SS (для отладки)</span>
+                <span data-i18n="showUe4ssConsole">Показывать дебаг-окна UE4SS (для отладки)</span>
               </label>
               <div class="mod-row-right">
                 <button class="btn btn-subtle btn-sm" id="btn-install-ue4ss">⬇ Установить UE4SS</button>
-                <button class="btn btn-subtle btn-sm" id="btn-check-mod">↻ Обновить файлы в игре</button>
+                <button class="btn btn-subtle btn-sm" id="btn-check-mod" data-i18n="updateGameFiles">↻ Обновить файлы в игре</button>
                 <button class="btn btn-pink-outline btn-sm" id="btn-check-github">☁ Проверить GitHub</button>
               </div>
             </div>
@@ -348,23 +349,23 @@
 
           <!-- Network Card -->
           <div class="glass-card settings-card">
-            <div class="settings-card-title">📡 Способ подключения и сеть</div>
-            <div class="settings-card-desc">Для игры с другом через Steam менять ничего не нужно.</div>
+            <div class="settings-card-title" data-i18n="netCardTitle">📡 Способ подключения и сеть</div>
+            <div class="settings-card-desc" data-i18n="netCardDesc">Для игры с другом через Steam менять ничего не нужно.</div>
 
             <div class="settings-net-grid">
               <div class="transport-radio-list">
                 <label class="transport-radio">
                   <input type="radio" name="def-transport" value="steam" />
                   <div>
-                    <div class="tr-name">Steam (Пригласить друга)</div>
-                    <div class="tr-desc">Основной режим: работает без портов и IP (рекомендуется).</div>
+                    <div class="tr-name" data-i18n="trSteamName">Steam (Пригласить друга)</div>
+                    <div class="tr-desc" data-i18n="trSteamDesc">Основной режим: работает без портов и IP (рекомендуется).</div>
                   </div>
                 </label>
                 <label class="transport-radio">
                   <input type="radio" name="def-transport" value="lan" />
                   <div>
                     <div class="tr-name">LAN / Direct TCP</div>
-                    <div class="tr-desc">Прямое подключение по локальной сети + автосинхронизация.</div>
+                    <div class="tr-desc" data-i18n="trLanDesc">Прямое подключение по локальной сети + автосинхронизация.</div>
                   </div>
                 </label>
                 <label class="transport-radio hidden">
@@ -379,11 +380,11 @@
               <div class="net-inputs-col">
                 <div class="two-cols">
                   <div class="field-block">
-                    <label class="field-label" for="set-match-port">Порт матча (TCP)</label>
+                    <label class="field-label" for="set-match-port" data-i18n="matchPortLabel">Порт матча (TCP)</label>
                     <input type="number" id="set-match-port" class="input-neon mono" min="1024" max="65535" value="7777" />
                   </div>
                   <div class="field-block">
-                    <label class="field-label" for="set-sync-port">Порт LAN-синхронизации</label>
+                    <label class="field-label" for="set-sync-port" data-i18n="syncPortLabel">Порт LAN-синхронизации</label>
                     <input type="number" id="set-sync-port" class="input-neon mono" min="1024" max="65535" value="7778" />
                   </div>
                 </div>
@@ -394,15 +395,15 @@
                 </div>
 
                 <div class="field-block">
-                  <button class="btn btn-subtle" id="btn-firewall-settings">🛡 Открыть порты TCP в Windows Firewall</button>
+                  <button class="btn btn-subtle" id="btn-firewall-settings" data-i18n="openFirewall">🛡 Открыть порты TCP в Windows Firewall</button>
                 </div>
               </div>
             </div>
           </div>
 
           <div class="settings-footer">
-            <button class="btn btn-subtle" id="btn-reset-settings">↺ Сбросить настройки</button>
-            <button class="btn btn-pink-solid" id="btn-save-settings">✓ Сохранить</button>
+            <button class="btn btn-subtle" id="btn-reset-settings" data-i18n="resetSettings">↺ Сбросить настройки</button>
+            <button class="btn btn-pink-solid" id="btn-save-settings" data-i18n="saveSettings">✓ Сохранить</button>
           </div>
         </div>
       </section>
@@ -412,15 +413,15 @@
         <div class="console-wrap">
           <div class="console-toolbar">
             <div class="console-toolbar-left">
-              <span class="card-title">&gt;_ Консоль / Dev</span>
+              <span class="card-title" data-i18n="consoleDev">&gt;_ Консоль / Dev</span>
               <span class="mono-muted" id="console-state-hint">Sidecar не запущен</span>
             </div>
             <div class="console-toolbar-right">
-              <button class="btn btn-subtle btn-sm" id="btn-clear-log">🗑 Очистить</button>
-              <button class="btn btn-subtle btn-sm" id="btn-copy-log">⧉ Копировать лог</button>
+              <button class="btn btn-subtle btn-sm" id="btn-clear-log" data-i18n="clearLog">🗑 Очистить</button>
+              <button class="btn btn-subtle btn-sm" id="btn-copy-log" data-i18n="copyLog">⧉ Копировать лог</button>
               <label class="checkbox-neon">
                 <input type="checkbox" id="chk-autoscroll" checked />
-                <span>Автопрокрутка</span>
+                <span data-i18n="autoScroll">Автопрокрутка</span>
               </label>
             </div>
           </div>
@@ -428,9 +429,9 @@
           <div class="log-box mono" id="log-box" aria-live="polite"></div>
 
           <div class="cmd-bar">
-            <span class="field-label">Команда Sidecar:</span>
+            <span class="field-label" data-i18n="sidecarCmd">Команда Sidecar:</span>
             <input type="text" id="inp-cmd" class="input-neon grow mono" placeholder="status | check 0 | twohands | snapshot | a 0 | b 1" />
-            <button class="btn btn-pink-outline" id="btn-send-cmd" disabled>➤ Отправить</button>
+            <button class="btn btn-pink-outline" id="btn-send-cmd" disabled data-i18n="sendBtn">➤ Отправить</button>
           </div>
         </div>
       </section>

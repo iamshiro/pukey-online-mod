@@ -7,6 +7,233 @@
     }
   };
 
+  const I18N = {
+    ru: {
+      tabPlay: "Игра",
+      tabSettings: "Настройки",
+      tabConsole: "Консоль",
+      pageTitle: "ОНЛАЙН-МАТЧ",
+      changeMode: "сменить режим →",
+      step1: "Роль и запуск",
+      step2Host: "Игра и инвайт",
+      step2Guest: "Игра и вход",
+      step2Lan: "Подключение",
+      step3: "Готовность",
+      step4: "Матч",
+      hostBadge: "Host (Игрок A)",
+      hostTitle: "Создать комнату",
+      guestBadge: "Guest (Игрок B)",
+      guestTitle: "Присоединиться",
+      playersTitle: "👥 Игроки в комнате",
+      youTag: "Вы",
+      matchStatusTitle: "🎮 Статус матча",
+      outcomeTitle: "🏆 Итог матча",
+      launchGame: "Запустить игру",
+      inviteSteam: "Пригласить через Steam",
+      stopBtn: "Остановить",
+      consolePeek: ">_ Консоль",
+      settingsTitle: "⚙ Настройки лаунчера",
+      settingsSub: "Путь к игре, установка мода, способ подключения и сетевые порты.",
+      gameDirLabel: "📁 Папка игры:",
+      gameDirDesc: "Корневая папка с игрой (Steam / локальная копия).",
+      autoDetect: "↻ Найти авто",
+      browse: "📂 Обзор...",
+      modCardTitle: "📦 Мод и UE4SS:",
+      modCardDesc: "Автоустановка UE4SS, обновление мода и проверка релизов на GitHub.",
+      showUe4ssConsole: "Показывать дебаг-окна UE4SS (для отладки)",
+      updateGameFiles: "↻ Обновить файлы в игре",
+      netCardTitle: "📡 Способ подключения и сеть",
+      netCardDesc: "Для игры с другом через Steam менять ничего не нужно.",
+      trSteamName: "Steam (Пригласить друга)",
+      trSteamDesc: "Основной режим: работает без портов и IP (рекомендуется).",
+      trLanDesc: "Прямое подключение по локальной сети + автосинхронизация.",
+      matchPortLabel: "Порт матча (TCP)",
+      syncPortLabel: "Порт LAN-синхронизации",
+      openFirewall: "🛡 Открыть порты TCP в Windows Firewall",
+      resetSettings: "↺ Сбросить настройки",
+      saveSettings: "✓ Сохранить",
+      consoleDev: ">_ Консоль / Dev",
+      clearLog: "🗑 Очистить",
+      copyLog: "⧉ Копировать лог",
+      autoScroll: "Автопрокрутка",
+      sidecarCmd: "Команда Sidecar:",
+      sendBtn: "➤ Отправить",
+      modLabel: "Мод",
+      steamOk: "Steam: ОК",
+      subSteam: "Режим: Steam (Пригласить друга)",
+      subLan: "Режим: LAN / Direct TCP",
+      subRelay: "Режим: WebSocket Relay",
+      overlayOn: "Overlay: вкл",
+      overlayOff: "Overlay: выкл",
+      steamWait: "Steam: ожидание",
+      hintStep1Host: "Шаг 1: нажми «Запустить Host» внизу.",
+      hintStep1Guest: "Шаг 1: нажми «Запустить Guest» внизу.",
+      hintStep2Host: "Шаг 2: запусти игру и нажми «Пригласить через Steam» (или F5 в игре).",
+      hintStep2Guest: "Шаг 2: запусти игру и прими приглашение друга в Steam.",
+      hintStep3Wait: "Ты готов! Ждём подтверждения от второго игрока…",
+      hintStep3Ready: "Шаг 3: оба игрока в комнате! Нажми «Готов к матчу».",
+      hintFinished: "Партия завершена. Можно запустить новую или выйти.",
+      hintPlaying: "Матч идёт — переключайся в окно игры!",
+      yourLanIp: "Твой LAN IP:",
+      notDetected: "не определён",
+      roomLive: "Матч активен",
+      room2of2: "2 / 2 в комнате",
+      room1of2: "1 / 2 ожидание",
+      roomIdle: "Не запущено",
+      stReady: "Готов",
+      stOnline: "Подключён",
+      stOffline: "Не в сети",
+      metaHostLocal: "Локальный хост (A)",
+      metaHostReady: "Готов к запуску",
+      metaGuestLocal: "Локальный клиент (B)",
+      metaGuestReady: "Готов к подключению",
+      metaFriend: "Друг",
+      metaHost: "Хост",
+      metaNetConnected: "Подключён по сети",
+      metaHostOnline: "Хост в сети",
+      metaWaitPeer: "Ожидает подключения…",
+      metaWaitHost: "Ожидает хоста…",
+      msIdle: "ОЖИДАНИЕ",
+      msConnecting: "ПОДКЛЮЧЕНИЕ",
+      msWaitingBoth: "ОБА В ЛОББИ",
+      msWaitingOne: "ЖДЁМ ИГРОКА",
+      msPlaying: "МАТЧ ИДЁТ",
+      msFinished: "ЗАВЕРШЁН",
+      noOutcome: "— Нет результатов —",
+      startHost: "Запустить Host (обновить мод)",
+      startGuest: "Запустить Guest (обновить мод)",
+      unreadyBtn: "Отменить готовность",
+      readyBtn: "Готов к матчу",
+      gameFound: "✓ Игра найдена",
+      gameMissing: "⚠ Папка не найдена",
+      modOk: "✓ Мод",
+      modMissing: "⚠ Нет мода",
+      ue4ssOk: "✓ UE4SS",
+      ue4ssMissing: "⚠ Нет UE4SS",
+      ue4ssInstalling: "⏳ Установка…",
+      ue4ssReinstall: "↻ Переустановить UE4SS",
+      ue4ssInstall: "⬇ Установить UE4SS",
+      updTo: "⬆ Обновить до",
+      checking: "⏳ Проверка…",
+      checkGithub: "☁ Проверить GitHub",
+      sidecarActive: "Sidecar активен",
+      sidecarOff: "Sidecar не запущен",
+      logCleared: "Лог очищен.",
+    },
+    en: {
+      tabPlay: "Play",
+      tabSettings: "Settings",
+      tabConsole: "Console",
+      pageTitle: "ONLINE MATCH",
+      changeMode: "change mode →",
+      step1: "Role & Start",
+      step2Host: "Game & Invite",
+      step2Guest: "Game & Join",
+      step2Lan: "Connect",
+      step3: "Ready Up",
+      step4: "Match",
+      hostBadge: "Host (Player A)",
+      hostTitle: "Create Room",
+      guestBadge: "Guest (Player B)",
+      guestTitle: "Join Friend",
+      playersTitle: "👥 Players in Room",
+      youTag: "You",
+      matchStatusTitle: "🎮 Match Status",
+      outcomeTitle: "🏆 Match Result",
+      launchGame: "Launch Game",
+      inviteSteam: "Invite via Steam",
+      stopBtn: "Stop",
+      consolePeek: ">_ Console",
+      settingsTitle: "⚙ Launcher Settings",
+      settingsSub: "Game folder, mod installation, connection mode & network ports.",
+      gameDirLabel: "📁 Game Folder:",
+      gameDirDesc: "Root folder of the game (Steam / local copy).",
+      autoDetect: "↻ Auto-detect",
+      browse: "📂 Browse...",
+      modCardTitle: "📦 Mod & UE4SS:",
+      modCardDesc: "Auto-install UE4SS, update mod files & check GitHub releases.",
+      showUe4ssConsole: "Show UE4SS debug console windows (for debugging)",
+      updateGameFiles: "↻ Update Game Files",
+      netCardTitle: "📡 Connection & Network",
+      netCardDesc: "For Steam play with a friend, you don't need to change anything.",
+      trSteamName: "Steam (Invite Friend)",
+      trSteamDesc: "Recommended: works out of the box without port forwarding or IPs.",
+      trLanDesc: "Direct local network connection with auto-sync.",
+      matchPortLabel: "Match Port (TCP)",
+      syncPortLabel: "LAN Sync Port",
+      openFirewall: "🛡 Open TCP Ports in Windows Firewall",
+      resetSettings: "↺ Reset Defaults",
+      saveSettings: "✓ Save",
+      consoleDev: ">_ Console / Dev",
+      clearLog: "🗑 Clear",
+      copyLog: "⧉ Copy Log",
+      autoScroll: "Auto-scroll",
+      sidecarCmd: "Sidecar Command:",
+      sendBtn: "➤ Send",
+      modLabel: "Mod",
+      steamOk: "Steam: OK",
+      subSteam: "Mode: Steam (Invite Friend)",
+      subLan: "Mode: LAN / Direct TCP",
+      subRelay: "Mode: WebSocket Relay",
+      overlayOn: "Overlay: ON",
+      overlayOff: "Overlay: OFF",
+      steamWait: "Steam: waiting",
+      hintStep1Host: "Step 1: click «Start Host» below.",
+      hintStep1Guest: "Step 1: click «Start Guest» below.",
+      hintStep2Host: "Step 2: launch the game and click «Invite via Steam» (or press F5 in-game).",
+      hintStep2Guest: "Step 2: launch the game and accept your friend's Steam invite.",
+      hintStep3Wait: "You're ready! Waiting for the other player…",
+      hintStep3Ready: "Step 3: both players connected! Click «Ready for Match».",
+      hintFinished: "Match finished. You can start a new one or stop.",
+      hintPlaying: "Match is live — switch to the game window!",
+      yourLanIp: "Your LAN IP:",
+      notDetected: "not detected",
+      roomLive: "Match active",
+      room2of2: "2 / 2 in room",
+      room1of2: "1 / 2 waiting",
+      roomIdle: "Idle",
+      stReady: "Ready",
+      stOnline: "Connected",
+      stOffline: "Offline",
+      metaHostLocal: "Local Host (A)",
+      metaHostReady: "Ready to start",
+      metaGuestLocal: "Local Guest (B)",
+      metaGuestReady: "Ready to join",
+      metaFriend: "Friend",
+      metaHost: "Host",
+      metaNetConnected: "Connected over network",
+      metaHostOnline: "Host online",
+      metaWaitPeer: "Waiting for friend…",
+      metaWaitHost: "Waiting for host…",
+      msIdle: "WAITING",
+      msConnecting: "CONNECTING",
+      msWaitingBoth: "IN LOBBY",
+      msWaitingOne: "WAITING",
+      msPlaying: "MATCH LIVE",
+      msFinished: "FINISHED",
+      noOutcome: "— No results yet —",
+      startHost: "Start Host (update mod)",
+      startGuest: "Start Guest (update mod)",
+      unreadyBtn: "Cancel Ready",
+      readyBtn: "Ready for Match",
+      gameFound: "✓ Game Found",
+      gameMissing: "⚠ Not Found",
+      modOk: "✓ Mod",
+      modMissing: "⚠ No Mod",
+      ue4ssOk: "✓ UE4SS",
+      ue4ssMissing: "⚠ No UE4SS",
+      ue4ssInstalling: "⏳ Installing…",
+      ue4ssReinstall: "↻ Reinstall UE4SS",
+      ue4ssInstall: "⬇ Install UE4SS",
+      updTo: "⬆ Update to",
+      checking: "⏳ Checking…",
+      checkGithub: "☁ Check GitHub",
+      sidecarActive: "Sidecar active",
+      sidecarOff: "Sidecar stopped",
+      logCleared: "Log cleared.",
+    },
+  };
+
   let state = {
     config: {
       role: "host",
@@ -19,6 +246,7 @@
       roomId: "",
       gameDirectory: "",
       showUe4ssConsole: false,
+      language: "ru",
     },
     running: false,
     sidecarAlive: false,
@@ -37,6 +265,17 @@
 
   const logLines = [];
   const $ = (id) => document.getElementById(id);
+
+  const lang = () => (state.config.language === "en" ? "en" : "ru");
+  const t = (key) => (I18N[lang()] && I18N[lang()][key]) || I18N.ru[key] || key;
+
+  function applyStaticI18n() {
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.getAttribute("data-i18n");
+      if (key) el.textContent = t(key);
+    });
+    $("btn-lang").textContent = lang().toUpperCase();
+  }
 
   // ==================== TABS ====================
   const switchTab = (tabName) => {
@@ -60,6 +299,12 @@
 
   $("btn-open-console").addEventListener("click", () => switchTab("console"));
   $("btn-change-transport").addEventListener("click", () => switchTab("settings"));
+
+  // Language toggle
+  $("btn-lang").addEventListener("click", () => {
+    const next = lang() === "ru" ? "en" : "ru";
+    pushConfigPatch({ language: next });
+  });
 
   // ==================== WINDOW CONTROLS & DRAG ====================
   const titlebar = $("titlebar");
@@ -189,7 +434,7 @@
   $("btn-clear-log").addEventListener("click", () => {
     logLines.length = 0;
     $("log-box").innerHTML = "";
-    $("console-last-line").textContent = "Лог очищен.";
+    $("console-last-line").textContent = t("logCleared");
     post({ type: "clearLogs" });
   });
 
@@ -228,12 +473,12 @@
 
     if (status === "ready") {
       statusEl.classList.add("ready");
-      statusEl.innerHTML = '<span class="dot dot-green"></span><span>Готов</span>';
+      statusEl.innerHTML = `<span class="dot dot-green"></span><span>${t("stReady")}</span>`;
     } else if (status === "online") {
       statusEl.classList.add("online");
-      statusEl.innerHTML = '<span class="dot dot-cyan"></span><span>Подключён</span>';
+      statusEl.innerHTML = `<span class="dot dot-cyan"></span><span>${t("stOnline")}</span>`;
     } else {
-      statusEl.innerHTML = '<span class="dot dot-muted"></span><span>Не в сети</span>';
+      statusEl.innerHTML = `<span class="dot dot-muted"></span><span>${t("stOffline")}</span>`;
     }
   }
 
@@ -283,6 +528,8 @@
 
   // ==================== RENDER ====================
   function render() {
+    applyStaticI18n();
+
     const { config, running, sidecarAlive, lanIps, gameDirValid, ue4ssInstalled, installingUe4ss, modInstalled, modVersion, update, room, steam, matchOutcome, isMaximized } = state;
     const isHost = config.role !== "guest";
     const mode = config.transportMode || "steam";
@@ -293,7 +540,7 @@
     // Header
     const verLabel = `v${modVersion}`;
     $("hdr-version").textContent = verLabel;
-    $("hdr-mod-text").textContent = `Мод: ${verLabel}`;
+    $("hdr-mod-text").textContent = `${t("modLabel")}: ${verLabel}`;
     $("hdr-mod-dot").className = `dot ${modInstalled ? "dot-green" : "dot-amber"}`;
     $("btn-max").textContent = isMaximized ? "❐" : "□";
 
@@ -301,7 +548,7 @@
     const netText = $("hdr-net-text");
     if (mode === "steam") {
       netDot.className = `dot ${steam.connected ? "dot-green" : running ? "dot-amber" : "dot-muted"}`;
-      netText.textContent = steam.connected ? "Steam: ОК" : "Steam";
+      netText.textContent = steam.connected ? t("steamOk") : "Steam";
     } else if (mode === "lan") {
       netDot.className = `dot ${running ? "dot-green" : "dot-muted"}`;
       netText.textContent = `LAN:${config.matchPort}`;
@@ -312,14 +559,14 @@
 
     // Subtitle
     const subMap = {
-      steam: "Режим: Steam (Пригласить друга)",
-      lan: "Режим: LAN / Direct TCP",
-      relay: "Режим: WebSocket Relay",
+      steam: t("subSteam"),
+      lan: t("subLan"),
+      relay: t("subRelay"),
     };
     $("lobby-subtitle").textContent = subMap[mode] || subMap.steam;
     $("step-2-label").textContent = mode === "steam"
-      ? (isHost ? "Игра и инвайт" : "Игра и вход")
-      : "Подключение";
+      ? (isHost ? t("step2Host") : t("step2Guest"))
+      : t("step2Lan");
 
     // Stepper state (1 -> 2 -> 3 -> 4)
     if (!running) {
@@ -365,14 +612,14 @@
     if (steam.overlayOn === true) {
       overlayPill.classList.add("on");
       overlayDot.className = "dot dot-green";
-      overlayText.textContent = "Overlay: вкл";
+      overlayText.textContent = t("overlayOn");
     } else if (steam.overlayOn === false) {
       overlayPill.classList.add("off");
       overlayDot.className = "dot dot-amber";
-      overlayText.textContent = "Overlay: выкл";
+      overlayText.textContent = t("overlayOff");
     } else {
       overlayDot.className = "dot dot-muted";
-      overlayText.textContent = "Steam: ожидание";
+      overlayText.textContent = t("steamWait");
     }
 
     $("steam-lobby-wrap").classList.toggle("hidden", !steam.lobbyId);
@@ -380,28 +627,20 @@
 
     const hintEl = $("next-action-hint");
     if (!running) {
-      hintEl.textContent = isHost
-        ? "Шаг 1: нажми «Запустить Host» внизу."
-        : "Шаг 1: нажми «Запустить Guest» внизу.";
+      hintEl.textContent = isHost ? t("hintStep1Host") : t("hintStep1Guest");
     } else if (!bothOnline && !matchLive) {
-      hintEl.textContent = isHost
-        ? "Шаг 2: запусти игру и нажми «Пригласить через Steam» (или F5 в игре)."
-        : "Шаг 2: запусти игру и прими приглашение друга в Steam.";
+      hintEl.textContent = isHost ? t("hintStep2Host") : t("hintStep2Guest");
     } else if (!matchLive) {
-      hintEl.textContent = myStatus === "ready"
-        ? "Ты готов! Ждём подтверждения от второго игрока…"
-        : "Шаг 3: оба игрока в комнате! Нажми «Готов к матчу».";
+      hintEl.textContent = myStatus === "ready" ? t("hintStep3Wait") : t("hintStep3Ready");
     } else {
-      hintEl.textContent = room.matchState === "finished"
-        ? "Партия завершена. Можно запустить новую или выйти."
-        : "Матч идёт — переключайся в окно игры!";
+      hintEl.textContent = room.matchState === "finished" ? t("hintFinished") : t("hintPlaying");
     }
 
     // LAN context
     const lanIpInput = $("inp-host-ip");
     if (isHost) {
-      $("lan-ip-label").textContent = "Твой LAN IP:";
-      lanIpInput.value = lanIps.length > 0 ? lanIps[0] : "не определён";
+      $("lan-ip-label").textContent = t("yourLanIp");
+      lanIpInput.value = lanIps.length > 0 ? lanIps[0] : t("notDetected");
       lanIpInput.disabled = true;
     } else {
       $("lan-ip-label").textContent = "Host IP:";
@@ -426,26 +665,26 @@
 
     // Lobby slots
     $("room-raw-badge").textContent = bothOnline
-      ? (matchLive ? "Матч активен" : "2 / 2 в комнате")
-      : running ? "1 / 2 ожидание" : "Не запущено";
+      ? (matchLive ? t("roomLive") : t("room2of2"))
+      : running ? t("room1of2") : t("roomIdle");
     applySlotStatus($("slot-host"), $("slot-host-status"), room.hostStatus);
     applySlotStatus($("slot-guest"), $("slot-guest-status"), room.guestStatus);
     $("avatar-guest-img").classList.toggle("avatar-dim", room.guestStatus === "offline");
 
     if (isHost) {
-      $("slot-host-meta").textContent = running ? "Локальный хост (A)" : "Готов к запуску";
+      $("slot-host-meta").textContent = running ? t("metaHostLocal") : t("metaHostReady");
       $("slot-guest-meta").textContent = steam.peerId
-        ? `${steam.peerName || "Друг"} (${steam.peerId})`
+        ? `${steam.peerName || t("metaFriend")} (${steam.peerId})`
         : room.guestStatus !== "offline"
-          ? "Подключён по сети"
-          : "Ожидает подключения…";
+          ? t("metaNetConnected")
+          : t("metaWaitPeer");
     } else {
       $("slot-host-meta").textContent = steam.peerId
-        ? `${steam.peerName || "Хост"} (${steam.peerId})`
+        ? `${steam.peerName || t("metaHost")} (${steam.peerId})`
         : room.hostStatus !== "offline"
-          ? "Хост в сети"
-          : "Ожидает хоста…";
-      $("slot-guest-meta").textContent = running ? "Локальный клиент (B)" : "Готов к подключению";
+          ? t("metaHostOnline")
+          : t("metaWaitHost");
+      $("slot-guest-meta").textContent = running ? t("metaGuestLocal") : t("metaGuestReady");
     }
 
     // Match banner
@@ -453,13 +692,13 @@
     const matchText = $("match-state-text");
     matchBanner.className = "match-banner";
     const stateLabels = {
-      idle: "ОЖИДАНИЕ",
-      connecting: "ПОДКЛЮЧЕНИЕ",
-      waiting: bothOnline ? "ОБА В ЛОББИ" : "ЖДЁМ ИГРОКА",
-      playing: "МАТЧ ИДЁТ",
-      finished: "ЗАВЕРШЁН",
+      idle: t("msIdle"),
+      connecting: t("msConnecting"),
+      waiting: bothOnline ? t("msWaitingBoth") : t("msWaitingOne"),
+      playing: t("msPlaying"),
+      finished: t("msFinished"),
     };
-    matchText.textContent = stateLabels[room.matchState] || "ОЖИДАНИЕ";
+    matchText.textContent = stateLabels[room.matchState] || t("msIdle");
     if (room.matchState === "playing") matchBanner.classList.add("playing");
     if (room.matchState === "finished") matchBanner.classList.add("finished");
 
@@ -473,7 +712,7 @@
     } else {
       outcomeBox.classList.remove("has-result");
       outcomeText.className = "outcome-empty";
-      outcomeText.textContent = "— Нет результатов —";
+      outcomeText.textContent = t("noOutcome");
     }
 
     // Sequential CTA Bar
@@ -483,31 +722,23 @@
     const btnInvite = $("btn-steam-invite");
     const btnStop = $("btn-stop");
 
-    $("btn-start-label").textContent = isHost
-      ? "Запустить Host (обновить мод)"
-      : "Запустить Guest (обновить мод)";
+    $("btn-start-label").textContent = isHost ? t("startHost") : t("startGuest");
 
-    // Show Start only before running
     btnStart.classList.toggle("hidden", running);
-    // Show prominent Ready toggle when running and both players are online (before MatchStarted)
     const showReady = running && bothOnline && !matchLive;
     btnReady.classList.toggle("hidden", !showReady);
     if (showReady) {
-      $("btn-ready-label").textContent = myStatus === "ready" ? "Отменить готовность" : "Готов к матчу";
+      $("btn-ready-label").textContent = myStatus === "ready" ? t("unreadyBtn") : t("readyBtn");
       btnReady.classList.toggle("btn-cta-green", myStatus !== "ready");
       btnReady.classList.toggle("btn-subtle", myStatus === "ready");
     }
 
-    // Show Steam Invite for Host when running in Steam mode (and match not started yet)
     const showInvite = running && mode === "steam" && isHost && !matchLive;
     btnInvite.classList.toggle("hidden", !showInvite);
     btnInvite.disabled = !running;
 
-    // Highlight Launch Game on Step 2
     btnLaunch.classList.toggle("btn-cta-pulse", running && !bothOnline && !matchLive);
     btnInvite.classList.toggle("btn-cta-pulse", showInvite && !bothOnline);
-
-    // Show Stop when running
     btnStop.classList.toggle("hidden", !running);
 
     // Settings tab sync
@@ -516,27 +747,29 @@
 
     const gStatus = $("set-game-status");
     gStatus.className = `pill pill-game-status${gameDirValid ? "" : " warn"}`;
-    gStatus.textContent = gameDirValid ? "✓ Игра найдена" : "⚠ Папка не найдена";
+    gStatus.textContent = gameDirValid ? t("gameFound") : t("gameMissing");
 
     const mStatus = $("set-mod-status");
     mStatus.className = `pill pill-game-status${modInstalled ? "" : " warn"}`;
-    mStatus.textContent = modInstalled ? "✓ Мод" : "⚠ Нет мода";
+    mStatus.textContent = modInstalled ? t("modOk") : t("modMissing");
     $("set-mod-ver").textContent = verLabel;
 
     const uStatus = $("set-ue4ss-status");
     uStatus.className = `pill pill-game-status${ue4ssInstalled ? "" : " warn"}`;
-    uStatus.textContent = ue4ssInstalled ? "✓ UE4SS" : "⚠ Нет UE4SS";
+    uStatus.textContent = ue4ssInstalled ? t("ue4ssOk") : t("ue4ssMissing");
 
     $("chk-ue4ss-console").checked = !!config.showUe4ssConsole;
     $("btn-install-ue4ss").disabled = installingUe4ss || running;
-    $("btn-install-ue4ss").textContent = installingUe4ss ? "⏳ Установка…" : (ue4ssInstalled ? "↻ Переустановить UE4SS" : "⬇ Установить UE4SS");
+    $("btn-install-ue4ss").textContent = installingUe4ss
+      ? t("ue4ssInstalling")
+      : (ue4ssInstalled ? t("ue4ssReinstall") : t("ue4ssInstall"));
 
     const updBtn = $("btn-hdr-update");
     const canAutoUpd = update && update.available && update.hasDownload;
     updBtn.classList.toggle("hidden", !canAutoUpd);
-    if (canAutoUpd) updBtn.textContent = `⬆ Обновить до v${update.latestVersion}`;
+    if (canAutoUpd) updBtn.textContent = `${t("updTo")} v${update.latestVersion}`;
     $("btn-check-github").disabled = !!(update && update.checking);
-    $("btn-check-github").textContent = update && update.checking ? "⏳ Проверка…" : "☁ Проверить GitHub";
+    $("btn-check-github").textContent = update && update.checking ? t("checking") : t("checkGithub");
 
     document.querySelectorAll('input[name="def-transport"]').forEach((r) => {
       r.checked = r.value === mode;
@@ -548,7 +781,7 @@
 
     // Console tab
     $("btn-send-cmd").disabled = !sidecarAlive;
-    $("console-state-hint").textContent = sidecarAlive ? "Sidecar активен" : "Sidecar не запущен";
+    $("console-state-hint").textContent = sidecarAlive ? t("sidecarActive") : t("sidecarOff");
   }
 
   // ==================== RECEIVE FROM C# ====================
