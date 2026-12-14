@@ -119,7 +119,7 @@ Setup takes about two minutes and requires no manual file editing:
    > Do not extract the launcher directly into the game directory — the launcher automatically installs and updates the mod files inside your game folder.
 
 ### Step 2. Detect Game & Install UE4SS
-1. Run **`PUKEY Online.exe`**.
+1. Run **`PUKEY Online.exe`** (click **`RU`** in the top bar to switch the launcher UI to **`EN`**).
 2. Open the **⚙ Settings** tab.
 3. Verify that the **Game Folder** shows a green status.
    - If your game is in a custom location, click **Auto-Detect** (`Найти авто`) or pick the root `PUKEY_GODDESS_SHOT_TRICK` folder manually via **Browse** (`Обзор...`).
@@ -228,7 +228,7 @@ This project is actively evolving. Here is an honest look at what is already bui
 - [x] Disconnect pause & `seq`-based match recovery
 - [ ] **Full live two-PC playtesting** across long matches and all edge cases
 - [ ] **Seamless rematches** between games with clean state reset
-- [ ] **English localization** for the launcher UI
+- [x] Built-in launcher UI language switcher (**RU / EN**)
 - [ ] **Expanded PvP card, perk, and global rule pool**
 - [ ] **Public room browser** (long-term goal)
 
