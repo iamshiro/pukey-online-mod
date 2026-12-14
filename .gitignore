@@ -1,0 +1,27 @@
+# Local settings and build outputs
+.env
+.env.*
+!.env.example
+*.user
+.vs/
+.idea/
+bin/
+obj/
+TestResults/
+*.log
+*.dmp
+__pycache__/
+# Local game data
+*.pak
+*.ucas
+*.utoc
+*.uasset
+*.umap
+*.dll
+*.exe
+*.zip
+*.7z
+*.wav
+*.wem
+UE4SS/
+local/
