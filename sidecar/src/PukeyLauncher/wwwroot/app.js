@@ -13,7 +13,7 @@
       tabSettings: "Настройки",
       tabConsole: "Консоль",
       pageTitle: "ОНЛАЙН-МАТЧ",
-      changeMode: "сменить режим →",
+      changeMode: "сменить режим ->",
       step1: "Роль и запуск",
       step2Host: "Игра и инвайт",
       step2Guest: "Игра и вход",
@@ -24,40 +24,40 @@
       hostTitle: "Создать комнату",
       guestBadge: "Guest (Игрок B)",
       guestTitle: "Присоединиться",
-      playersTitle: "👥 Игроки в комнате",
+      playersTitle: "Игроки в комнате",
       youTag: "Вы",
-      matchStatusTitle: "🎮 Статус матча",
-      outcomeTitle: "🏆 Итог матча",
+      matchStatusTitle: "Статус матча",
+      outcomeTitle: "Итог матча",
       launchGame: "Запустить игру",
       inviteSteam: "Пригласить через Steam",
       stopBtn: "Остановить",
-      consolePeek: ">_ Консоль",
-      settingsTitle: "⚙ Настройки лаунчера",
+      consolePeek: "Консоль",
+      settingsTitle: "Настройки лаунчера",
       settingsSub: "Путь к игре, установка мода, способ подключения и сетевые порты.",
-      gameDirLabel: "📁 Папка игры:",
+      gameDirLabel: "Папка игры:",
       gameDirDesc: "Корневая папка с игрой (Steam / локальная копия).",
-      autoDetect: "↻ Найти авто",
-      browse: "📂 Обзор...",
-      modCardTitle: "📦 Мод и UE4SS:",
+      autoDetect: "Найти авто",
+      browse: "Обзор...",
+      modCardTitle: "Мод и UE4SS:",
       modCardDesc: "Автоустановка UE4SS, обновление мода и проверка релизов на GitHub.",
       showUe4ssConsole: "Показывать дебаг-окна UE4SS (для отладки)",
-      updateGameFiles: "↻ Обновить файлы в игре",
-      netCardTitle: "📡 Способ подключения и сеть",
+      updateGameFiles: "Обновить файлы в игре",
+      netCardTitle: "Способ подключения и сеть",
       netCardDesc: "Для игры с другом через Steam менять ничего не нужно.",
       trSteamName: "Steam (Пригласить друга)",
       trSteamDesc: "Основной режим: работает без портов и IP (рекомендуется).",
-      trLanDesc: "Прямое подключение по локальной сети + автосинхронизация.",
+      trLanDesc: "Прямое подключение по локальной сети + проверка версий (SHA-256).",
       matchPortLabel: "Порт матча (TCP)",
-      syncPortLabel: "Порт LAN-синхронизации",
-      openFirewall: "🛡 Открыть порты TCP в Windows Firewall",
-      resetSettings: "↺ Сбросить настройки",
-      saveSettings: "✓ Сохранить",
-      consoleDev: ">_ Консоль / Dev",
-      clearLog: "🗑 Очистить",
-      copyLog: "⧉ Копировать лог",
+      syncPortLabel: "Порт LAN-проверки",
+      openFirewall: "Открыть порты TCP в Windows Firewall",
+      resetSettings: "Сбросить настройки",
+      saveSettings: "Сохранить",
+      consoleDev: "Консоль / Dev",
+      clearLog: "Очистить",
+      copyLog: "Копировать лог",
       autoScroll: "Автопрокрутка",
       sidecarCmd: "Команда Sidecar:",
-      sendBtn: "➤ Отправить",
+      sendBtn: "Отправить",
       modLabel: "Мод",
       steamOk: "Steam: ОК",
       subSteam: "Режим: Steam (Пригласить друга)",
@@ -104,22 +104,22 @@
       startGuest: "Запустить Guest (обновить мод)",
       unreadyBtn: "Отменить готовность",
       readyBtn: "Готов к матчу",
-      gameFound: "✓ Игра найдена",
-      gameMissing: "⚠ Папка не найдена",
-      modOk: "✓ Мод",
-      modMissing: "⚠ Нет мода",
-      ue4ssOk: "✓ UE4SS",
-      ue4ssMissing: "⚠ Нет UE4SS",
-      ue4ssInstalling: "⏳ Установка…",
-      ue4ssReinstall: "↻ Переустановить UE4SS",
-      ue4ssInstall: "⬇ Установить UE4SS",
-      updTo: "⬆ Обновить до",
-      checking: "⏳ Проверка…",
-      checkGithub: "☁ Проверить GitHub",
+      gameFound: "Игра найдена",
+      gameMissing: "Папка не найдена",
+      modOk: "Мод",
+      modMissing: "Нет мода",
+      ue4ssOk: "UE4SS",
+      ue4ssMissing: "Нет UE4SS",
+      ue4ssInstalling: "Установка…",
+      ue4ssReinstall: "Переустановить UE4SS",
+      ue4ssInstall: "Установить UE4SS",
+      updTo: "Обновить до",
+      checking: "Проверка…",
+      checkGithub: "Проверить GitHub",
       sidecarActive: "Sidecar активен",
       sidecarOff: "Sidecar не запущен",
       logCleared: "Лог очищен.",
-      ue4ssBannerTitle: "⚠ UE4SS не установлен в папке игры",
+      ue4ssBannerTitle: "UE4SS не установлен в папке игры",
       ue4ssBannerDesc: "Без UE4SS игра не загрузит мод и Steam-шлюз. Установи в 1 клик перед запуском.",
     },
     en: {
@@ -127,7 +127,7 @@
       tabSettings: "Settings",
       tabConsole: "Console",
       pageTitle: "ONLINE MATCH",
-      changeMode: "change mode →",
+      changeMode: "change mode ->",
       step1: "Role & Start",
       step2Host: "Game & Invite",
       step2Guest: "Game & Join",
@@ -138,40 +138,40 @@
       hostTitle: "Create Room",
       guestBadge: "Guest (Player B)",
       guestTitle: "Join Friend",
-      playersTitle: "👥 Players in Room",
+      playersTitle: "Players in Room",
       youTag: "You",
-      matchStatusTitle: "🎮 Match Status",
-      outcomeTitle: "🏆 Match Result",
+      matchStatusTitle: "Match Status",
+      outcomeTitle: "Match Result",
       launchGame: "Launch Game",
       inviteSteam: "Invite via Steam",
       stopBtn: "Stop",
-      consolePeek: ">_ Console",
-      settingsTitle: "⚙ Launcher Settings",
+      consolePeek: "Console",
+      settingsTitle: "Launcher Settings",
       settingsSub: "Game folder, mod installation, connection mode & network ports.",
-      gameDirLabel: "📁 Game Folder:",
+      gameDirLabel: "Game Folder:",
       gameDirDesc: "Root folder of the game (Steam / local copy).",
-      autoDetect: "↻ Auto-detect",
-      browse: "📂 Browse...",
-      modCardTitle: "📦 Mod & UE4SS:",
+      autoDetect: "Auto-detect",
+      browse: "Browse...",
+      modCardTitle: "Mod & UE4SS:",
       modCardDesc: "Auto-install UE4SS, update mod files & check GitHub releases.",
       showUe4ssConsole: "Show UE4SS debug console windows (for debugging)",
-      updateGameFiles: "↻ Update Game Files",
-      netCardTitle: "📡 Connection & Network",
+      updateGameFiles: "Update Game Files",
+      netCardTitle: "Connection & Network",
       netCardDesc: "For Steam play with a friend, you don't need to change anything.",
       trSteamName: "Steam (Invite Friend)",
       trSteamDesc: "Recommended: works out of the box without port forwarding or IPs.",
-      trLanDesc: "Direct local network connection with auto-sync.",
+      trLanDesc: "Direct local network connection with version check (SHA-256).",
       matchPortLabel: "Match Port (TCP)",
-      syncPortLabel: "LAN Sync Port",
-      openFirewall: "🛡 Open TCP Ports in Windows Firewall",
-      resetSettings: "↺ Reset Defaults",
-      saveSettings: "✓ Save",
-      consoleDev: ">_ Console / Dev",
-      clearLog: "🗑 Clear",
-      copyLog: "⧉ Copy Log",
+      syncPortLabel: "LAN Verify Port",
+      openFirewall: "Open TCP Ports in Windows Firewall",
+      resetSettings: "Reset Defaults",
+      saveSettings: "Save",
+      consoleDev: "Console / Dev",
+      clearLog: "Clear",
+      copyLog: "Copy Log",
       autoScroll: "Auto-scroll",
       sidecarCmd: "Sidecar Command:",
-      sendBtn: "➤ Send",
+      sendBtn: "Send",
       modLabel: "Mod",
       steamOk: "Steam: OK",
       subSteam: "Mode: Steam (Invite Friend)",
@@ -218,24 +218,32 @@
       startGuest: "Start Guest (update mod)",
       unreadyBtn: "Cancel Ready",
       readyBtn: "Ready for Match",
-      gameFound: "✓ Game Found",
-      gameMissing: "⚠ Not Found",
-      modOk: "✓ Mod",
-      modMissing: "⚠ No Mod",
-      ue4ssOk: "✓ UE4SS",
-      ue4ssMissing: "⚠ No UE4SS",
-      ue4ssInstalling: "⏳ Installing…",
-      ue4ssReinstall: "↻ Reinstall UE4SS",
-      ue4ssInstall: "⬇ Install UE4SS",
-      updTo: "⬆ Update to",
-      checking: "⏳ Checking…",
-      checkGithub: "☁ Check GitHub",
+      gameFound: "Game Found",
+      gameMissing: "Not Found",
+      modOk: "Mod",
+      modMissing: "No Mod",
+      ue4ssOk: "UE4SS",
+      ue4ssMissing: "No UE4SS",
+      ue4ssInstalling: "Installing…",
+      ue4ssReinstall: "Reinstall UE4SS",
+      ue4ssInstall: "Install UE4SS",
+      updTo: "Update to",
+      checking: "Checking…",
+      checkGithub: "Check GitHub",
       sidecarActive: "Sidecar active",
       sidecarOff: "Sidecar stopped",
       logCleared: "Log cleared.",
-      ue4ssBannerTitle: "⚠ UE4SS is not installed in the game folder",
+      ue4ssBannerTitle: "UE4SS is not installed in the game folder",
       ue4ssBannerDesc: "Without UE4SS the game cannot load the mod or Steam gateway. Install it in 1 click before starting.",
     },
+  };
+
+  const svgIcon = (name, cls = "ic ic-sm") =>
+    `<svg class="${cls}" aria-hidden="true"><use href="#ic-${name}"/></svg>`;
+
+  const setIconText = (el, iconName, label) => {
+    el.innerHTML = `${svgIcon(iconName)}<span></span>`;
+    el.lastElementChild.textContent = label;
   };
 
   let state = {
@@ -259,8 +267,8 @@
     ue4ssInstalled: false,
     installingUe4ss: false,
     modInstalled: false,
-    modVersion: "0.1.1",
-    update: { checking: false, available: false, latestVersion: "0.1.1", hasDownload: false },
+    modVersion: "0.1.2",
+    update: { checking: false, available: false, latestVersion: "0.1.2", hasDownload: false },
     room: { raw: "Вне комнаты", hostStatus: "offline", guestStatus: "offline", matchState: "idle" },
     steam: { raw: "Steam: не подключён", connected: false, lobbyId: "", overlayOn: null, peerName: "", peerId: "" },
     matchOutcome: null,
@@ -468,7 +476,12 @@
     el.classList.remove("active", "done");
     if (status === "active") el.classList.add("active");
     if (status === "done") el.classList.add("done");
-    el.querySelector(".step-num").textContent = status === "done" ? "✓" : numText;
+    const numEl = el.querySelector(".step-num");
+    if (status === "done") {
+      numEl.innerHTML = svgIcon("check", "ic ic-sm");
+    } else {
+      numEl.textContent = numText;
+    }
   }
 
   function applySlotStatus(slotEl, statusEl, status) {
@@ -547,14 +560,14 @@
     $("hdr-version").textContent = verLabel;
     $("hdr-mod-text").textContent = `${t("modLabel")}: ${verLabel}`;
     $("hdr-mod-dot").className = `dot ${(modInstalled && ue4ssInstalled) ? "dot-green" : "dot-amber"}`;
-    $("btn-max").textContent = isMaximized ? "❐" : "□";
+    $("btn-max").innerHTML = svgIcon(isMaximized ? "restore" : "max");
 
     const ue4ssBanner = $("ue4ss-missing-banner");
     const showUe4ssBanner = gameDirValid && !ue4ssInstalled;
     ue4ssBanner.classList.toggle("hidden", !showUe4ssBanner);
     const btnBannerUe4ss = $("btn-banner-install-ue4ss");
     btnBannerUe4ss.disabled = installingUe4ss || running;
-    btnBannerUe4ss.textContent = installingUe4ss ? t("ue4ssInstalling") : t("ue4ssInstall");
+    setIconText(btnBannerUe4ss, installingUe4ss ? "clock" : "download", installingUe4ss ? t("ue4ssInstalling") : t("ue4ssInstall"));
 
     const netDot = $("hdr-net-dot");
     const netText = $("hdr-net-text");
@@ -759,29 +772,30 @@
 
     const gStatus = $("set-game-status");
     gStatus.className = `pill pill-game-status${gameDirValid ? "" : " warn"}`;
-    gStatus.textContent = gameDirValid ? t("gameFound") : t("gameMissing");
+    setIconText(gStatus, gameDirValid ? "check" : "alert", gameDirValid ? t("gameFound") : t("gameMissing"));
 
     const mStatus = $("set-mod-status");
     mStatus.className = `pill pill-game-status${modInstalled ? "" : " warn"}`;
-    mStatus.textContent = modInstalled ? t("modOk") : t("modMissing");
+    setIconText(mStatus, modInstalled ? "check" : "alert", modInstalled ? t("modOk") : t("modMissing"));
     $("set-mod-ver").textContent = verLabel;
 
     const uStatus = $("set-ue4ss-status");
     uStatus.className = `pill pill-game-status${ue4ssInstalled ? "" : " warn"}`;
-    uStatus.textContent = ue4ssInstalled ? t("ue4ssOk") : t("ue4ssMissing");
+    setIconText(uStatus, ue4ssInstalled ? "check" : "alert", ue4ssInstalled ? t("ue4ssOk") : t("ue4ssMissing"));
 
     $("chk-ue4ss-console").checked = !!config.showUe4ssConsole;
     $("btn-install-ue4ss").disabled = installingUe4ss || running;
-    $("btn-install-ue4ss").textContent = installingUe4ss
-      ? t("ue4ssInstalling")
-      : (ue4ssInstalled ? t("ue4ssReinstall") : t("ue4ssInstall"));
+    setIconText(
+      $("btn-install-ue4ss"),
+      installingUe4ss ? "clock" : (ue4ssInstalled ? "refresh" : "download"),
+      installingUe4ss ? t("ue4ssInstalling") : (ue4ssInstalled ? t("ue4ssReinstall") : t("ue4ssInstall")));
 
     const updBtn = $("btn-hdr-update");
     const canAutoUpd = update && update.available && update.hasDownload;
     updBtn.classList.toggle("hidden", !canAutoUpd);
-    if (canAutoUpd) updBtn.textContent = `${t("updTo")} v${update.latestVersion}`;
+    if (canAutoUpd) setIconText(updBtn, "upload", `${t("updTo")} v${update.latestVersion}`);
     $("btn-check-github").disabled = !!(update && update.checking);
-    $("btn-check-github").textContent = update && update.checking ? t("checking") : t("checkGithub");
+    setIconText($("btn-check-github"), update && update.checking ? "clock" : "cloud", update && update.checking ? t("checking") : t("checkGithub"));
 
     document.querySelectorAll('input[name="def-transport"]').forEach((r) => {
       r.checked = r.value === mode;

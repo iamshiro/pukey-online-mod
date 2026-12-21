@@ -51,7 +51,7 @@ public sealed class MainForm : Form
 
     // Parsed live statuses
     private const int ProtocolVersion = 0;
-    private string _modVersion = "0.1.1";
+    private string _modVersion = "0.1.2";
     private string _roomRaw = "Вне комнаты";
     private string _hostStatus = "offline";
     private string _guestStatus = "offline";
@@ -1260,23 +1260,70 @@ public sealed class MainForm : Form
     private static string[] GetLocalLanIpv4Addresses()
     {
         var list = new List<string>();
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        try
         {
-            if (ni.OperationalStatus != OperationalStatus.Up)
-                continue;
-            if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                continue;
-
-            foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
             {
-                if (ua.Address.AddressFamily != AddressFamily.InterNetwork)
+                if (ni.OperationalStatus != OperationalStatus.Up && ni.OperationalStatus != OperationalStatus.Unknown)
                     continue;
-                string ip = ua.Address.ToString();
-                if (ip.StartsWith("127.", StringComparison.Ordinal) || ip.StartsWith("169.254.", StringComparison.Ordinal))
+                if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
                     continue;
-                list.Add(ip);
+
+                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork)
+                        continue;
+                    string ip = ua.Address.ToString();
+                    if (ip.StartsWith("127.", StringComparison.Ordinal) || ip.StartsWith("169.254.", StringComparison.Ordinal))
+                        continue;
+                    if (!list.Contains(ip, StringComparer.Ordinal))
+                        list.Add(ip);
+                }
             }
         }
+        catch
+        {
+            // Fall back below (e.g. under Wine/Proton).
+        }
+
+        if (list.Count == 0)
+        {
+            try
+            {
+                using var udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                udp.Connect("8.8.8.8", 65530);
+                if (udp.LocalEndPoint is System.Net.IPEndPoint ep)
+                {
+                    string ip = ep.Address.ToString();
+                    if (!ip.StartsWith("127.", StringComparison.Ordinal) && !ip.StartsWith("169.254.", StringComparison.Ordinal))
+                        list.Add(ip);
+                }
+            }
+            catch
+            {
+                // Best effort.
+            }
+        }
+
+        if (list.Count == 0)
+        {
+            try
+            {
+                foreach (var addr in System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName()))
+                {
+                    if (addr.AddressFamily != AddressFamily.InterNetwork)
+                        continue;
+                    string ip = addr.ToString();
+                    if (!ip.StartsWith("127.", StringComparison.Ordinal) && !ip.StartsWith("169.254.", StringComparison.Ordinal) && !list.Contains(ip, StringComparer.Ordinal))
+                        list.Add(ip);
+                }
+            }
+            catch
+            {
+                // Best effort.
+            }
+        }
+
         return list.ToArray();
     }
 

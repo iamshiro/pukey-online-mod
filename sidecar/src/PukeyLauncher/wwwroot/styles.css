@@ -1442,3 +1442,51 @@ html, body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 46, 136, 0.5);
 }
+
+/* ==================== INLINE SVG ICONS (Linux/Proton safe) ==================== */
+.svg-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ic {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.15em;
+  flex-shrink: 0;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ic-lg {
+  width: 22px;
+  height: 22px;
+}
+
+.ic-sm {
+  width: 14px;
+  height: 14px;
+}
+
+.card-title,
+.settings-card-title,
+.pill-game-status,
+.pill-update,
+.win-btn,
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.win-btn,
+.icon-btn {
+  justify-content: center;
+}

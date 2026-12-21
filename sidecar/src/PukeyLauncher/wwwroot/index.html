@@ -7,6 +7,114 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Inline SVG icon sprite (renders identically on Windows and Linux/Proton without system emoji fonts) -->
+  <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ic-gamepad" viewBox="0 0 24 24">
+      <line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/>
+      <line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/>
+      <rect x="2" y="6" width="20" height="12" rx="4"/>
+    </symbol>
+    <symbol id="ic-settings" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </symbol>
+    <symbol id="ic-terminal" viewBox="0 0 24 24">
+      <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
+    </symbol>
+    <symbol id="ic-crown" viewBox="0 0 24 24">
+      <path d="M2 18h20l-2-11-5 4-3-6-3 6-5-4-2 11z"/><line x1="3" y1="21" x2="21" y2="21"/>
+    </symbol>
+    <symbol id="ic-glass" viewBox="0 0 24 24">
+      <path d="M5 4h14l-1.5 15a2 2 0 0 1-2 1.8h-7a2 2 0 0 1-2-1.8L5 4z"/><line x1="6" y1="11" x2="18" y2="11"/>
+    </symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24">
+      <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+    </symbol>
+    <symbol id="ic-refresh" viewBox="0 0 24 24">
+      <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+    </symbol>
+    <symbol id="ic-rotate-ccw" viewBox="0 0 24 24">
+      <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+    </symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+    </symbol>
+    <symbol id="ic-users" viewBox="0 0 24 24">
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+    </symbol>
+    <symbol id="ic-trophy" viewBox="0 0 24 24">
+      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+      <path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+      <path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/>
+    </symbol>
+    <symbol id="ic-play" viewBox="0 0 24 24">
+      <polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="ic-play-outline" viewBox="0 0 24 24">
+      <polygon points="6 4 20 12 6 20 6 4"/>
+    </symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24">
+      <polyline points="20 6 9 17 4 12"/>
+    </symbol>
+    <symbol id="ic-sparkle" viewBox="0 0 24 24">
+      <path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2z"/>
+    </symbol>
+    <symbol id="ic-stop" viewBox="0 0 24 24">
+      <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="ic-chevron-up" viewBox="0 0 24 24">
+      <polyline points="18 15 12 9 6 15"/>
+    </symbol>
+    <symbol id="ic-folder" viewBox="0 0 24 24">
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+    </symbol>
+    <symbol id="ic-box" viewBox="0 0 24 24">
+      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+      <polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>
+    </symbol>
+    <symbol id="ic-cloud" viewBox="0 0 24 24">
+      <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
+    </symbol>
+    <symbol id="ic-radio" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="2"/>
+      <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>
+    </symbol>
+    <symbol id="ic-trash" viewBox="0 0 24 24">
+      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+      <path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+    </symbol>
+    <symbol id="ic-send" viewBox="0 0 24 24">
+      <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+    </symbol>
+    <symbol id="ic-download" viewBox="0 0 24 24">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+    </symbol>
+    <symbol id="ic-upload" viewBox="0 0 24 24">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+    </symbol>
+    <symbol id="ic-alert" viewBox="0 0 24 24">
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+      <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+    </symbol>
+    <symbol id="ic-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+    </symbol>
+    <symbol id="ic-min" viewBox="0 0 24 24">
+      <line x1="5" y1="12" x2="19" y2="12"/>
+    </symbol>
+    <symbol id="ic-max" viewBox="0 0 24 24">
+      <rect x="5" y="5" width="14" height="14" rx="1"/>
+    </symbol>
+    <symbol id="ic-restore" viewBox="0 0 24 24">
+      <rect x="4" y="8" width="12" height="12" rx="1"/><path d="M8 8V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3"/>
+    </symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24">
+      <line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>
+    </symbol>
+  </svg>
+
   <div class="app-shell">
     <!-- Top Titlebar + Navigation -->
     <header class="topbar" id="titlebar">
@@ -23,20 +131,20 @@
           <span class="brand-title">PUKEY</span>
           <span class="brand-sub">ONLINE</span>
         </div>
-        <span class="pill pill-version" id="hdr-version">v0.1.1</span>
+        <span class="pill pill-version" id="hdr-version">v0.1.2</span>
       </div>
 
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="lobby" role="tab" aria-selected="true">
-          <span class="tab-icon">🎮</span>
+          <span class="tab-icon"><svg class="ic" aria-hidden="true"><use href="#ic-gamepad"/></svg></span>
           <span data-i18n="tabPlay">Игра</span>
         </button>
         <button class="tab" data-tab="settings" role="tab" aria-selected="false">
-          <span class="tab-icon">⚙</span>
+          <span class="tab-icon"><svg class="ic" aria-hidden="true"><use href="#ic-settings"/></svg></span>
           <span data-i18n="tabSettings">Настройки</span>
         </button>
         <button class="tab" data-tab="console" role="tab" aria-selected="false">
-          <span class="tab-icon">&gt;_</span>
+          <span class="tab-icon"><svg class="ic" aria-hidden="true"><use href="#ic-terminal"/></svg></span>
           <span data-i18n="tabConsole">Консоль</span>
         </button>
       </nav>
@@ -45,11 +153,12 @@
         <div class="status-pills">
           <button class="pill pill-lang" id="btn-lang" type="button" title="Switch language (RU / EN)">RU</button>
           <button class="pill pill-update hidden" id="btn-hdr-update" type="button" title="Установить новую версию с GitHub">
-            ⬆ Обновить
+            <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-upload"/></svg>
+            <span id="btn-hdr-update-text">Обновить</span>
           </button>
           <span class="pill pill-status" id="hdr-mod-pill">
             <span class="dot dot-green" id="hdr-mod-dot"></span>
-            <span id="hdr-mod-text">Мод: v0.1.1</span>
+            <span id="hdr-mod-text">Мод: v0.1.2</span>
           </span>
           <span class="pill pill-status" id="hdr-net-pill">
             <span class="dot dot-muted" id="hdr-net-dot"></span>
@@ -57,9 +166,9 @@
           </span>
         </div>
         <div class="win-controls">
-          <button class="win-btn" id="btn-min" title="Свернуть">─</button>
-          <button class="win-btn" id="btn-max" title="Развернуть">□</button>
-          <button class="win-btn win-btn-close" id="btn-close" title="Закрыть">✕</button>
+          <button class="win-btn" id="btn-min" title="Свернуть"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-min"/></svg></button>
+          <button class="win-btn" id="btn-max" title="Развернуть"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-max"/></svg></button>
+          <button class="win-btn win-btn-close" id="btn-close" title="Закрыть"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-close"/></svg></button>
         </div>
       </div>
     </header>
@@ -76,7 +185,7 @@
             <h1 class="page-title"><span data-i18n="pageTitle">ОНЛАЙН-МАТЧ</span> <span class="slash">//</span></h1>
             <div class="subtitle-row">
               <span class="page-subtitle" id="lobby-subtitle">Подключение через Steam</span>
-              <button class="link-btn" id="btn-change-transport" type="button" data-i18n="changeMode">сменить режим →</button>
+              <button class="link-btn" id="btn-change-transport" type="button" data-i18n="changeMode">сменить режим -&gt;</button>
             </div>
           </div>
 
@@ -106,16 +215,19 @@
           <!-- UE4SS Missing Warning Banner -->
           <div class="ue4ss-banner hidden" id="ue4ss-missing-banner">
             <div class="ue4ss-banner-text">
-              <strong data-i18n="ue4ssBannerTitle">⚠ UE4SS не установлен в папке игры</strong>
+              <strong><svg class="ic" aria-hidden="true"><use href="#ic-alert"/></svg> <span data-i18n="ue4ssBannerTitle">UE4SS не установлен в папке игры</span></strong>
               <span data-i18n="ue4ssBannerDesc">Без UE4SS игра не загрузит мод и Steam-шлюз. Установи в 1 клик перед запуском.</span>
             </div>
-            <button class="btn btn-cta-green btn-sm" id="btn-banner-install-ue4ss" type="button">⬇ Установить UE4SS</button>
+            <button class="btn btn-cta-green btn-sm" id="btn-banner-install-ue4ss" type="button">
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-download"/></svg>
+              <span>Установить UE4SS</span>
+            </button>
           </div>
 
           <!-- Role cards -->
           <div class="role-grid">
             <button class="role-card active" id="role-host" type="button">
-              <div class="role-icon">👑</div>
+              <div class="role-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#ic-crown"/></svg></div>
               <div class="role-body">
                 <div class="role-badge-row">
                   <span class="role-badge role-badge-host" data-i18n="hostBadge">Host (Игрок A)</span>
@@ -125,7 +237,7 @@
             </button>
 
             <button class="role-card" id="role-guest" type="button">
-              <div class="role-icon">🥃</div>
+              <div class="role-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#ic-glass"/></svg></div>
               <div class="role-body">
                 <div class="role-badge-row">
                   <span class="role-badge role-badge-guest" data-i18n="guestBadge">Guest (Игрок B)</span>
@@ -146,7 +258,7 @@
               <div class="inline-copy-field hidden" id="steam-lobby-wrap">
                 <span class="field-label">ID лобби:</span>
                 <code class="mono-val" id="steam-lobby-id">—</code>
-                <button class="icon-btn" id="btn-copy-lobby" title="Копировать ID лобби">⧉</button>
+                <button class="icon-btn" id="btn-copy-lobby" title="Копировать ID лобби"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-copy"/></svg></button>
               </div>
               <div class="next-action-hint" id="next-action-hint">
                 Нажми «Запустить Host», чтобы обновить мод и открыть комнату.
@@ -158,24 +270,25 @@
               <div class="mini-field">
                 <span class="field-label" id="lan-ip-label">Host IP:</span>
                 <input type="text" id="inp-host-ip" class="input-neon input-sm mono" placeholder="192.168.1.209" />
-                <button class="icon-btn" id="btn-copy-lan-ip" title="Копировать LAN IP">⧉</button>
+                <button class="icon-btn" id="btn-copy-lan-ip" title="Копировать LAN IP"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-copy"/></svg></button>
               </div>
               <div class="mini-field">
                 <span class="field-label">Порт:</span>
                 <input type="number" id="inp-match-port" class="input-neon input-port mono" min="1024" max="65535" value="7777" />
               </div>
               <div class="mini-field">
-                <span class="field-label">Sync:</span>
+                <span class="field-label">Verify:</span>
                 <input type="number" id="inp-sync-port" class="input-neon input-port mono" min="1024" max="65535" value="7778" />
               </div>
               <div class="mini-field">
                 <span class="field-label">Комната:</span>
                 <input type="text" id="inp-lan-room" class="input-neon input-code mono" placeholder="AUTO" />
-                <button class="icon-btn" id="btn-gen-lan-room" title="Новый код">↻</button>
-                <button class="icon-btn" id="btn-copy-lan-room" title="Копировать код">⧉</button>
+                <button class="icon-btn" id="btn-gen-lan-room" title="Новый код"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-refresh"/></svg></button>
+                <button class="icon-btn" id="btn-copy-lan-room" title="Копировать код"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-copy"/></svg></button>
               </div>
               <button class="btn btn-subtle btn-sm" id="btn-firewall-inline" title="Открыть TCP порты в брандмауэре Windows">
-                🛡 Firewall
+                <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-shield"/></svg>
+                <span>Firewall</span>
               </button>
             </div>
 
@@ -188,8 +301,8 @@
               <div class="mini-field">
                 <span class="field-label">Комната:</span>
                 <input type="text" id="inp-relay-room" class="input-neon input-code mono" placeholder="room1" />
-                <button class="icon-btn" id="btn-gen-relay-room" title="Новый код">↻</button>
-                <button class="icon-btn" id="btn-copy-relay-room" title="Копировать код">⧉</button>
+                <button class="icon-btn" id="btn-gen-relay-room" title="Новый код"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-refresh"/></svg></button>
+                <button class="icon-btn" id="btn-copy-relay-room" title="Копировать код"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-copy"/></svg></button>
               </div>
             </div>
           </div>
@@ -199,7 +312,7 @@
             <!-- Left: 2 Player Slots -->
             <div class="glass-card lobby-card">
               <div class="card-header">
-                <span class="card-title" data-i18n="playersTitle">👥 Игроки в комнате</span>
+                <span class="card-title"><svg class="ic" aria-hidden="true"><use href="#ic-users"/></svg><span data-i18n="playersTitle">Игроки в комнате</span></span>
                 <span class="mono-muted" id="room-raw-badge">Вне комнаты</span>
               </div>
 
@@ -211,7 +324,7 @@
                     <div class="slot-name">
                       <span>Host (A)</span>
                       <span class="slot-you hidden" id="tag-host-you" data-i18n="youTag">Вы</span>
-                      <span class="role-crown">👑</span>
+                      <span class="role-crown"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-crown"/></svg></span>
                     </div>
                     <div class="slot-meta" id="slot-host-meta">Готов к запуску</div>
                   </div>
@@ -243,7 +356,7 @@
             <div class="side-stack">
               <div class="glass-card match-card">
                 <div class="card-header">
-                  <span class="card-title" data-i18n="matchStatusTitle">🎮 Статус матча</span>
+                  <span class="card-title"><svg class="ic" aria-hidden="true"><use href="#ic-gamepad"/></svg><span data-i18n="matchStatusTitle">Статус матча</span></span>
                 </div>
                 <div class="match-banner" id="match-banner">
                   <span class="hatch">/////</span>
@@ -254,7 +367,7 @@
 
               <div class="glass-card outcome-card">
                 <div class="card-header">
-                  <span class="card-title" data-i18n="outcomeTitle">🏆 Итог матча</span>
+                  <span class="card-title"><svg class="ic" aria-hidden="true"><use href="#ic-trophy"/></svg><span data-i18n="outcomeTitle">Итог матча</span></span>
                 </div>
                 <div class="outcome-box" id="outcome-box">
                   <span class="outcome-empty" id="outcome-text">— Нет результатов —</span>
@@ -267,31 +380,31 @@
           <div class="cta-bar">
             <!-- Step 1 CTA: Start -->
             <button class="btn btn-cta-green" id="btn-start">
-              <span>▶</span>
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-play"/></svg>
               <span id="btn-start-label">Запустить Host и обновить мод</span>
             </button>
 
             <!-- Step 3 CTA: Ready toggle (shown prominently when both players are in lobby) -->
             <button class="btn btn-cta-green hidden" id="btn-ready-main">
-              <span>✓</span>
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-check"/></svg>
               <span id="btn-ready-label">Готов к матчу</span>
             </button>
 
             <!-- Step 2 CTA: Launch Game -->
             <button class="btn btn-cta-pink" id="btn-launch-game">
-              <span>▷</span>
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-play-outline"/></svg>
               <span data-i18n="launchGame">Запустить игру</span>
             </button>
 
             <!-- Step 2b CTA: Steam Invite (Host + Steam + running) -->
             <button class="btn btn-cta-steam hidden" id="btn-steam-invite">
-              <span>✦</span>
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-sparkle"/></svg>
               <span data-i18n="inviteSteam">Пригласить через Steam</span>
             </button>
 
             <!-- Stop / Leave (only when running) -->
             <button class="btn btn-cta-stop hidden" id="btn-stop">
-              <span>■</span>
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-stop"/></svg>
               <span data-i18n="stopBtn">Остановить</span>
             </button>
           </div>
@@ -299,9 +412,9 @@
 
         <!-- Bottom Collapsed Console Drawer Bar -->
         <button class="console-peek" id="btn-open-console" type="button" title="Открыть консоль разработчика">
-          <span class="console-peek-title" data-i18n="consolePeek">&gt;_ Консоль</span>
+          <span class="console-peek-title"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-terminal"/></svg> <span data-i18n="consolePeek">Консоль</span></span>
           <span class="console-peek-last mono" id="console-last-line">Готово к работе.</span>
-          <span class="console-peek-arrow">⌃</span>
+          <span class="console-peek-arrow"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-chevron-up"/></svg></span>
         </button>
       </section>
 
@@ -310,7 +423,7 @@
         <img class="settings-art" src="assets/settings-gg.png" alt="" draggable="false" />
         <div class="settings-wrap">
           <div class="section-head compact">
-            <h1 class="page-title" data-i18n="settingsTitle">⚙ Настройки лаунчера</h1>
+            <h1 class="page-title"><svg class="ic" aria-hidden="true"><use href="#ic-settings"/></svg> <span data-i18n="settingsTitle">Настройки лаунчера</span></h1>
             <p class="page-subtitle" data-i18n="settingsSub">Путь к игре, установка мода, способ подключения и сетевые порты.</p>
           </div>
 
@@ -318,15 +431,15 @@
           <div class="glass-card settings-card">
             <div class="settings-card-top">
               <div>
-                <div class="settings-card-title"><span data-i18n="gameDirLabel">📁 Папка игры:</span> <span class="accent-pink">PUKEY_GODDESS_SHOT_TRICK</span></div>
+                <div class="settings-card-title"><svg class="ic" aria-hidden="true"><use href="#ic-folder"/></svg><span data-i18n="gameDirLabel">Папка игры:</span> <span class="accent-pink">PUKEY_GODDESS_SHOT_TRICK</span></div>
                 <div class="settings-card-desc" data-i18n="gameDirDesc">Корневая папка с игрой (Steam / локальная копия).</div>
               </div>
-              <span class="pill pill-game-status" id="set-game-status">✓ Игра найдена</span>
+              <span class="pill pill-game-status" id="set-game-status">Игра найдена</span>
             </div>
             <div class="input-row">
               <input type="text" id="set-game-dir" class="input-neon grow mono" placeholder="D:\SteamLibrary\steamapps\common\PUKEY_GODDESS_SHOT_TRICK" />
-              <button class="btn btn-subtle" id="btn-detect-game" data-i18n="autoDetect">↻ Найти авто</button>
-              <button class="btn btn-subtle" id="btn-browse-game" data-i18n="browse">📂 Обзор...</button>
+              <button class="btn btn-subtle" id="btn-detect-game"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-refresh"/></svg><span data-i18n="autoDetect">Найти авто</span></button>
+              <button class="btn btn-subtle" id="btn-browse-game"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-folder"/></svg><span data-i18n="browse">Обзор...</span></button>
             </div>
           </div>
 
@@ -334,13 +447,13 @@
           <div class="glass-card settings-card">
             <div class="settings-card-top">
               <div>
-                <div class="settings-card-title"><span data-i18n="modCardTitle">📦 Мод и UE4SS:</span> <span class="accent-pink">PUKEY Online</span></div>
+                <div class="settings-card-title"><svg class="ic" aria-hidden="true"><use href="#ic-box"/></svg><span data-i18n="modCardTitle">Мод и UE4SS:</span> <span class="accent-pink">PUKEY Online</span></div>
                 <div class="settings-card-desc" data-i18n="modCardDesc">Автоустановка UE4SS, обновление мода и проверка релизов на GitHub.</div>
               </div>
               <div class="mod-row-right">
-                <span class="pill pill-game-status" id="set-ue4ss-status">✓ UE4SS</span>
-                <span class="pill pill-game-status" id="set-mod-status">✓ Мод</span>
-                <span class="mono-muted"><strong class="mono-val" id="set-mod-ver">v0.1.1</strong></span>
+                <span class="pill pill-game-status" id="set-ue4ss-status">UE4SS</span>
+                <span class="pill pill-game-status" id="set-mod-status">Мод</span>
+                <span class="mono-muted"><strong class="mono-val" id="set-mod-ver">v0.1.2</strong></span>
               </div>
             </div>
             <div class="input-row" style="justify-content: space-between; flex-wrap: wrap;">
@@ -349,16 +462,16 @@
                 <span data-i18n="showUe4ssConsole">Показывать дебаг-окна UE4SS (для отладки)</span>
               </label>
               <div class="mod-row-right">
-                <button class="btn btn-subtle btn-sm" id="btn-install-ue4ss">⬇ Установить UE4SS</button>
-                <button class="btn btn-subtle btn-sm" id="btn-check-mod" data-i18n="updateGameFiles">↻ Обновить файлы в игре</button>
-                <button class="btn btn-pink-outline btn-sm" id="btn-check-github">☁ Проверить GitHub</button>
+                <button class="btn btn-subtle btn-sm" id="btn-install-ue4ss"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-download"/></svg><span>Установить UE4SS</span></button>
+                <button class="btn btn-subtle btn-sm" id="btn-check-mod"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-refresh"/></svg><span data-i18n="updateGameFiles">Обновить файлы в игре</span></button>
+                <button class="btn btn-pink-outline btn-sm" id="btn-check-github"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-cloud"/></svg><span>Проверить GitHub</span></button>
               </div>
             </div>
           </div>
 
           <!-- Network Card -->
           <div class="glass-card settings-card">
-            <div class="settings-card-title" data-i18n="netCardTitle">📡 Способ подключения и сеть</div>
+            <div class="settings-card-title"><svg class="ic" aria-hidden="true"><use href="#ic-radio"/></svg><span data-i18n="netCardTitle">Способ подключения и сеть</span></div>
             <div class="settings-card-desc" data-i18n="netCardDesc">Для игры с другом через Steam менять ничего не нужно.</div>
 
             <div class="settings-net-grid">
@@ -374,7 +487,7 @@
                   <input type="radio" name="def-transport" value="lan" />
                   <div>
                     <div class="tr-name">LAN / Direct TCP</div>
-                    <div class="tr-desc" data-i18n="trLanDesc">Прямое подключение по локальной сети + автосинхронизация.</div>
+                    <div class="tr-desc" data-i18n="trLanDesc">Прямое подключение по локальной сети + проверка версий (SHA-256).</div>
                   </div>
                 </label>
                 <label class="transport-radio hidden">
@@ -393,7 +506,7 @@
                     <input type="number" id="set-match-port" class="input-neon mono" min="1024" max="65535" value="7777" />
                   </div>
                   <div class="field-block">
-                    <label class="field-label" for="set-sync-port" data-i18n="syncPortLabel">Порт LAN-синхронизации</label>
+                    <label class="field-label" for="set-sync-port" data-i18n="syncPortLabel">Порт LAN-проверки</label>
                     <input type="number" id="set-sync-port" class="input-neon mono" min="1024" max="65535" value="7778" />
                   </div>
                 </div>
@@ -404,15 +517,15 @@
                 </div>
 
                 <div class="field-block">
-                  <button class="btn btn-subtle" id="btn-firewall-settings" data-i18n="openFirewall">🛡 Открыть порты TCP в Windows Firewall</button>
+                  <button class="btn btn-subtle" id="btn-firewall-settings"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-shield"/></svg><span data-i18n="openFirewall">Открыть порты TCP в Windows Firewall</span></button>
                 </div>
               </div>
             </div>
           </div>
 
           <div class="settings-footer">
-            <button class="btn btn-subtle" id="btn-reset-settings" data-i18n="resetSettings">↺ Сбросить настройки</button>
-            <button class="btn btn-pink-solid" id="btn-save-settings" data-i18n="saveSettings">✓ Сохранить</button>
+            <button class="btn btn-subtle" id="btn-reset-settings"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-rotate-ccw"/></svg><span data-i18n="resetSettings">Сбросить настройки</span></button>
+            <button class="btn btn-pink-solid" id="btn-save-settings"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span data-i18n="saveSettings">Сохранить</span></button>
           </div>
         </div>
       </section>
@@ -422,12 +535,12 @@
         <div class="console-wrap">
           <div class="console-toolbar">
             <div class="console-toolbar-left">
-              <span class="card-title" data-i18n="consoleDev">&gt;_ Консоль / Dev</span>
+              <span class="card-title"><svg class="ic" aria-hidden="true"><use href="#ic-terminal"/></svg><span data-i18n="consoleDev">Консоль / Dev</span></span>
               <span class="mono-muted" id="console-state-hint">Sidecar не запущен</span>
             </div>
             <div class="console-toolbar-right">
-              <button class="btn btn-subtle btn-sm" id="btn-clear-log" data-i18n="clearLog">🗑 Очистить</button>
-              <button class="btn btn-subtle btn-sm" id="btn-copy-log" data-i18n="copyLog">⧉ Копировать лог</button>
+              <button class="btn btn-subtle btn-sm" id="btn-clear-log"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-trash"/></svg><span data-i18n="clearLog">Очистить</span></button>
+              <button class="btn btn-subtle btn-sm" id="btn-copy-log"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-copy"/></svg><span data-i18n="copyLog">Копировать лог</span></button>
               <label class="checkbox-neon">
                 <input type="checkbox" id="chk-autoscroll" checked />
                 <span data-i18n="autoScroll">Автопрокрутка</span>
@@ -440,7 +553,7 @@
           <div class="cmd-bar">
             <span class="field-label" data-i18n="sidecarCmd">Команда Sidecar:</span>
             <input type="text" id="inp-cmd" class="input-neon grow mono" placeholder="status | check 0 | twohands | snapshot | a 0 | b 1" />
-            <button class="btn btn-pink-outline" id="btn-send-cmd" disabled data-i18n="sendBtn">➤ Отправить</button>
+            <button class="btn btn-pink-outline" id="btn-send-cmd" disabled><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-send"/></svg><span data-i18n="sendBtn">Отправить</span></button>
           </div>
         </div>
       </section>

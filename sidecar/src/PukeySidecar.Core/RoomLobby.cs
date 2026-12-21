@@ -5,7 +5,7 @@ namespace PukeySidecar.Core;
 /// <summary>One instance per local session. Only the host publishes state and starts a match.</summary>
 public sealed class RoomLobby
 {
-    public const string CurrentMod = "0.1.1";
+    public const string CurrentMod = "0.1.2";
     // Transport disconnects arrive on a reader thread, commands on the session thread.
     private readonly object _gate = new();
     private readonly string _code;
