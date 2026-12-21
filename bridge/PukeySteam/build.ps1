@@ -36,6 +36,18 @@ $vcvarsCandidates = @(
 
 $vcvars = $vcvarsCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $vcvars) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $vswhere) {
+        $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($vsPath) {
+            $candidate = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+            if (Test-Path $candidate) {
+                $vcvars = $candidate
+            }
+        }
+    }
+}
+if (-not $vcvars) {
     throw "vcvars64.bat not found. Install Visual Studio C++ x64 build tools (MSVC)."
 }
 

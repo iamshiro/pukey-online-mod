@@ -264,6 +264,89 @@ public sealed class SteamTransportTests
         Assert.Contains(events, e => e.Contains("create_lobby_failed", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task SteamGateway_AutoReconnects_AfterGameRestart()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        int acceptedCount = 0;
+        var cts = new CancellationTokenSource();
+        var secondWriterReady = new ManualResetEventSlim(false);
+        StreamWriter? activeWriter = null;
+        TcpClient? firstClient = null;
+        TcpClient? secondClient = null;
+
+        var serverTask = Task.Run(async () =>
+        {
+            try
+            {
+                // 1st game session: accept, send SteamStatus, then close (simulating game exit).
+                firstClient = await listener.AcceptTcpClientAsync(cts.Token);
+                Interlocked.Increment(ref acceptedCount);
+                using (var s1 = firstClient.GetStream())
+                using (var w1 = new StreamWriter(s1, Utf8NoBom) { AutoFlush = true, NewLine = "\n" })
+                {
+                    await w1.WriteLineAsync("""{"v":0,"type":"SteamStatus","steamReady":true,"overlayEnabled":true,"appId":4150720,"localSteamId":"1","localName":"Host","lobbyId":"100","isHost":true,"peerSteamId":"2","peerName":"Friend","peerConnected":true}""");
+                    await Task.Delay(80, cts.Token);
+                }
+                firstClient.Dispose();
+
+                // Brief downtime while the game restarts.
+                await Task.Delay(120, cts.Token);
+
+                // 2nd game session: accept reconnected Sidecar and send SteamStatus + game line.
+                secondClient = await listener.AcceptTcpClientAsync(cts.Token);
+                Interlocked.Increment(ref acceptedCount);
+                var s2 = secondClient.GetStream();
+                activeWriter = new StreamWriter(s2, Utf8NoBom) { AutoFlush = true, NewLine = "\n" };
+                secondWriterReady.Set();
+                await activeWriter.WriteLineAsync("""{"v":0,"type":"SteamStatus","steamReady":true,"overlayEnabled":true,"appId":4150720,"localSteamId":"1","localName":"Host","lobbyId":"200","isHost":true,"peerSteamId":"2","peerName":"Friend","peerConnected":true}""");
+                await activeWriter.WriteLineAsync("""{"v":0,"type":"RoomJoin","roomCode":"STEAM"}""");
+
+                await Task.Delay(Timeout.Infinite, cts.Token);
+            }
+            catch
+            {
+                // Shutdown.
+            }
+        });
+
+        try
+        {
+            var events = new ConcurrentQueue<string>();
+            using var hostTransport = new SteamGatewayHostTransport(
+                "127.0.0.1",
+                port,
+                autoCreateLobby: false,
+                connectTimeout: TimeSpan.FromSeconds(3),
+                reconnectInterval: TimeSpan.FromMilliseconds(50));
+            hostTransport.OnSteamEvent += events.Enqueue;
+
+            hostTransport.Start();
+            Assert.True(WaitUntil(() => hostTransport.State.LobbyId == "100" && hostTransport.IsGuestConnected));
+
+            // After 1st game closes, transport must automatically reconnect to 2nd game without calling Start() again.
+            Assert.True(WaitUntil(() => Volatile.Read(ref acceptedCount) == 2 && hostTransport.State.LobbyId == "200" && hostTransport.IsGuestConnected, timeoutMs: 5000));
+            Assert.True(secondWriterReady.Wait(1000));
+
+            string? received = WaitDequeue(hostTransport, timeoutMs: 3000);
+            Assert.Equal("""{"v":0,"type":"RoomJoin","roomCode":"STEAM"}""", received);
+            Assert.Contains(events, e => e.Contains("переподключён", StringComparison.Ordinal));
+        }
+        finally
+        {
+            cts.Cancel();
+            try { activeWriter?.Dispose(); } catch { }
+            try { firstClient?.Dispose(); } catch { }
+            try { secondClient?.Dispose(); } catch { }
+            try { listener.Stop(); } catch { }
+            try { await serverTask; } catch { }
+            cts.Dispose();
+        }
+    }
+
     // -------------------------------------------------------------------------
     // In-process mock of two loopback Steam gateways linked via virtual SDR
     // -------------------------------------------------------------------------

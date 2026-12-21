@@ -14,6 +14,7 @@ public sealed class LauncherConfig
     public string RoomId { get; set; } = "";
     public string GameDirectory { get; set; } = "";
     public bool ShowUe4ssConsole { get; set; } = false;
+    public bool VerifyLanFiles { get; set; } = true;
     public string Language { get; set; } = "ru";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };

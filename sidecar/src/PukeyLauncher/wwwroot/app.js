@@ -119,6 +119,8 @@
       sidecarActive: "Sidecar активен",
       sidecarOff: "Sidecar не запущен",
       logCleared: "Лог очищен.",
+      ue4ssBannerTitle: "⚠ UE4SS не установлен в папке игры",
+      ue4ssBannerDesc: "Без UE4SS игра не загрузит мод и Steam-шлюз. Установи в 1 клик перед запуском.",
     },
     en: {
       tabPlay: "Play",
@@ -231,6 +233,8 @@
       sidecarActive: "Sidecar active",
       sidecarOff: "Sidecar stopped",
       logCleared: "Log cleared.",
+      ue4ssBannerTitle: "⚠ UE4SS is not installed in the game folder",
+      ue4ssBannerDesc: "Without UE4SS the game cannot load the mod or Steam gateway. Install it in 1 click before starting.",
     },
   };
 
@@ -255,8 +259,8 @@
     ue4ssInstalled: false,
     installingUe4ss: false,
     modInstalled: false,
-    modVersion: "0.1.0",
-    update: { checking: false, available: false, latestVersion: "0.1.0", hasDownload: false },
+    modVersion: "0.1.1",
+    update: { checking: false, available: false, latestVersion: "0.1.1", hasDownload: false },
     room: { raw: "Вне комнаты", hostStatus: "offline", guestStatus: "offline", matchState: "idle" },
     steam: { raw: "Steam: не подключён", connected: false, lobbyId: "", overlayOn: null, peerName: "", peerId: "" },
     matchOutcome: null,
@@ -394,6 +398,7 @@
   $("btn-browse-game").addEventListener("click", () => post({ type: "browseGameDir" }));
   $("btn-check-mod").addEventListener("click", () => post({ type: "checkUpdateMod" }));
   $("btn-install-ue4ss").addEventListener("click", () => post({ type: "installUe4ss" }));
+  $("btn-banner-install-ue4ss").addEventListener("click", () => post({ type: "installUe4ss" }));
   $("btn-check-github").addEventListener("click", () => post({ type: "checkGitHubUpdate" }));
   $("btn-hdr-update").addEventListener("click", () => post({ type: "applyGitHubUpdate" }));
   $("btn-reset-settings").addEventListener("click", () => post({ type: "resetConfig" }));
@@ -541,8 +546,15 @@
     const verLabel = `v${modVersion}`;
     $("hdr-version").textContent = verLabel;
     $("hdr-mod-text").textContent = `${t("modLabel")}: ${verLabel}`;
-    $("hdr-mod-dot").className = `dot ${modInstalled ? "dot-green" : "dot-amber"}`;
+    $("hdr-mod-dot").className = `dot ${(modInstalled && ue4ssInstalled) ? "dot-green" : "dot-amber"}`;
     $("btn-max").textContent = isMaximized ? "❐" : "□";
+
+    const ue4ssBanner = $("ue4ss-missing-banner");
+    const showUe4ssBanner = gameDirValid && !ue4ssInstalled;
+    ue4ssBanner.classList.toggle("hidden", !showUe4ssBanner);
+    const btnBannerUe4ss = $("btn-banner-install-ue4ss");
+    btnBannerUe4ss.disabled = installingUe4ss || running;
+    btnBannerUe4ss.textContent = installingUe4ss ? t("ue4ssInstalling") : t("ue4ssInstall");
 
     const netDot = $("hdr-net-dot");
     const netText = $("hdr-net-text");

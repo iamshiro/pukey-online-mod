@@ -1,0 +1,138 @@
+name: Build and Release PUKEY Online
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label for manual dry-run build (e.g. v0.1.2)'
+        required: false
+        default: 'v0.0.0-dev'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Resolve version
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } else {
+            $tag = "${{ github.event.inputs.version }}"
+            if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "v0.0.0-dev" }
+          }
+          $ver = $tag.TrimStart('v', 'V')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building PUKEY Online $tag ($ver)"
+
+      - name: Run Sidecar and Launcher unit tests
+        shell: pwsh
+        run: |
+          dotnet test sidecar/tests/PukeySidecar.Tests/PukeySidecar.Tests.csproj -c Release
+          dotnet test sidecar/tests/PukeyLauncher.Tests/PukeyLauncher.Tests.csproj -c Release
+
+      - name: Build pukey_steam.dll (MSVC x64)
+        shell: pwsh
+        run: |
+          & bridge/PukeySteam/build.ps1
+
+      - name: Publish PukeySidecar.Cli (win-x64 single-file)
+        shell: pwsh
+        run: |
+          dotnet publish sidecar/src/PukeySidecar.Cli/PukeySidecar.Cli.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none `
+            -o build/sidecar
+
+      - name: Publish PukeyLauncher (win-x64 single-file)
+        shell: pwsh
+        run: |
+          dotnet publish sidecar/src/PukeyLauncher/PukeyLauncher.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none `
+            -o build/launcher
+
+      - name: Assemble release archive and SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $folderName = "PUKEY Online $tag"
+          $stageRoot = Join-Path "dist" $folderName
+          $dataDir = Join-Path $stageRoot "data"
+          $bridgeScriptsDir = Join-Path $dataDir "PukeyBridge\Scripts"
+          $wwwrootDest = Join-Path $dataDir "wwwroot"
+
+          New-Item -ItemType Directory -Force -Path $bridgeScriptsDir | Out-Null
+
+          Copy-Item "build/launcher/PukeyLauncher.exe" (Join-Path $stageRoot "PUKEY Online.exe") -Force
+          Copy-Item "build/sidecar/PukeySidecar.Cli.exe" (Join-Path $dataDir "PukeySidecar.Cli.exe") -Force
+          Copy-Item "bridge/PukeySteam/pukey_steam.dll" (Join-Path $dataDir "pukey_steam.dll") -Force
+          Copy-Item "bridge/PukeyBridge/Scripts/main.lua" (Join-Path $bridgeScriptsDir "main.lua") -Force
+          Copy-Item "sidecar/src/PukeyLauncher/wwwroot" $wwwrootDest -Recurse -Force
+
+          $zipName = "PUKEY_Online_${tag}_release.zip"
+          $zipPath = Join-Path "dist" $zipName
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Compress-Archive -Path $stageRoot -DestinationPath $zipPath -CompressionLevel Optimal
+
+          $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $exeHash = (Get-FileHash -Path (Join-Path $stageRoot "PUKEY Online.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
+          $cliHash = (Get-FileHash -Path (Join-Path $dataDir "PukeySidecar.Cli.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
+          $dllHash = (Get-FileHash -Path (Join-Path $dataDir "pukey_steam.dll") -Algorithm SHA256).Hash.ToLowerInvariant()
+          $luaHash = (Get-FileHash -Path (Join-Path $bridgeScriptsDir "main.lua") -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          $sumsLines = @(
+            "$zipHash  $zipName",
+            "# Component SHA-256 checksums inside ${zipName}:",
+            "# $exeHash  PUKEY Online.exe",
+            "# $cliHash  data/PukeySidecar.Cli.exe",
+            "# $dllHash  data/pukey_steam.dll",
+            "# $luaHash  data/PukeyBridge/Scripts/main.lua"
+          )
+          $sumsPath = Join-Path "dist" "SHA256SUMS.txt"
+          Set-Content -Path $sumsPath -Value $sumsLines -Encoding utf8NoBOM
+
+          Write-Host "Created $zipPath ($zipHash)"
+          Get-Content $sumsPath
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pukey-online-${{ steps.meta.outputs.tag }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS.txt

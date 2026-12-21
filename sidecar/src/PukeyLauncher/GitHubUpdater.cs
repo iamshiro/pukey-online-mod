@@ -13,7 +13,8 @@ public sealed record ReleaseCheckResult(
     string? DownloadUrl,
     string? AssetName,
     string? ReleasePageUrl,
-    string? Error);
+    string? Error,
+    string? ChecksumsUrl = null);
 
 public static class GitHubUpdater
 {
@@ -27,7 +28,7 @@ public static class GitHubUpdater
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PukeyOnlineLauncher", "0.1.0"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PukeyOnlineLauncher", "0.1.1"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
     }
@@ -56,25 +57,34 @@ public static class GitHubUpdater
 
             string? zipUrl = null;
             string? assetName = null;
+            string? checksumsUrl = null;
             if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
                 foreach (var a in assets.EnumerateArray())
                 {
                     string name = a.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "") : "";
                     string dl = a.TryGetProperty("browser_download_url", out var dEl) ? (dEl.GetString() ?? "") : "";
-                    if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
-                        !name.Contains("ue4ss", StringComparison.OrdinalIgnoreCase) &&
-                        !string.IsNullOrEmpty(dl))
+                    if (string.IsNullOrEmpty(dl))
+                        continue;
+
+                    if (zipUrl is null &&
+                        name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
+                        !name.Contains("ue4ss", StringComparison.OrdinalIgnoreCase))
                     {
                         zipUrl = dl;
                         assetName = name;
-                        break;
+                    }
+                    else if (checksumsUrl is null &&
+                        (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) ||
+                         name.Equals("SHA256SUMS", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        checksumsUrl = dl;
                     }
                 }
             }
 
             bool newer = IsVersionNewer(currentVersion, latest);
-            return new ReleaseCheckResult(true, newer, currentVersion, latest, zipUrl, assetName, htmlUrl, null);
+            return new ReleaseCheckResult(true, newer, currentVersion, latest, zipUrl, assetName, htmlUrl, null, checksumsUrl);
         }
         catch (Exception ex)
         {
@@ -85,7 +95,9 @@ public static class GitHubUpdater
     public static async Task<bool> DownloadAndApplyLauncherUpdateAsync(
         string downloadUrl,
         Action<string> log,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? expectedAssetName = null,
+        string? checksumsUrl = null)
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), "PukeyOnlineUpdate_" + Guid.NewGuid().ToString("N")[..8]);
         string zipFile = Path.Combine(tempRoot, "release.zip");
@@ -100,6 +112,20 @@ public static class GitHubUpdater
                 resp.EnsureSuccessStatusCode();
                 await using var fs = File.Create(zipFile);
                 await resp.Content.CopyToAsync(fs, ct);
+            }
+
+            if (!string.IsNullOrWhiteSpace(checksumsUrl) && !string.IsNullOrWhiteSpace(expectedAssetName))
+            {
+                bool hashOk = await VerifyDownloadedZipSha256Async(zipFile, expectedAssetName, checksumsUrl, log, ct);
+                if (!hashOk)
+                {
+                    try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { /* ignore */ }
+                    return false;
+                }
+            }
+            else
+            {
+                log("[WARN] В этом релизе нет SHA256SUMS.txt — проверка контрольной суммы архива пропущена.");
             }
 
             log("Распаковка архива обновления…");
@@ -245,6 +271,64 @@ public static class GitHubUpdater
         catch
         {
             // Ignore network errors.
+        }
+        return null;
+    }
+
+    private static async Task<bool> VerifyDownloadedZipSha256Async(
+        string zipFile,
+        string assetName,
+        string checksumsUrl,
+        Action<string> log,
+        CancellationToken ct)
+    {
+        try
+        {
+            log($"Проверка SHA-256 архива по {checksumsUrl}…");
+            string sumsText = await Http.GetStringAsync(checksumsUrl, ct);
+            string? expectedHash = ParseSha256FromChecksums(sumsText, assetName);
+            if (string.IsNullOrWhiteSpace(expectedHash))
+            {
+                log($"[ERR] В SHA256SUMS.txt не найдена запись для {assetName}. Обновление отменено.");
+                return false;
+            }
+
+            string actualHash = GameModInstaller.ComputeSha256(zipFile);
+            if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                log($"[ERR] Несовпадение SHA-256 для {assetName}! Ожидалось: {expectedHash}, получено: {actualHash}. Обновление отменено.");
+                return false;
+            }
+
+            log($"SHA-256 архива подтверждён ({actualHash[..12]}).");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            log($"[ERR] Не удалось проверить SHA-256 обновления: {ex.Message}. Обновление отменено.");
+            return false;
+        }
+    }
+
+    internal static string? ParseSha256FromChecksums(string checksumsText, string assetName)
+    {
+        foreach (string rawLine in checksumsText.Split('\n'))
+        {
+            string line = rawLine.Trim();
+            if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
+                continue;
+
+            int splitIdx = line.IndexOfAny([' ', '\t']);
+            if (splitIdx <= 0)
+                continue;
+
+            string hash = line[..splitIdx].Trim();
+            string file = line[(splitIdx + 1)..].Trim().TrimStart('*');
+            if (hash.Length == 64 &&
+                file.Equals(assetName, StringComparison.OrdinalIgnoreCase))
+            {
+                return hash;
+            }
         }
         return null;
     }

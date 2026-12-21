@@ -53,6 +53,8 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
     public BridgePlayerCheckedMessage? LastPlayerChecked { get; private set; }
     public BridgeBoardStateMessage? LastBoardState { get; private set; }
     public BridgeTurnResolvedMessage? LastTurnResolved { get; private set; }
+    public Func<ChoiceKey, ChoiceKey>? HostToBridgeKeyMapper { get; set; }
+    public Func<ChoiceKey, ChoiceKey>? BridgeToHostKeyMapper { get; set; }
 
     public FileSpoolBridgeAdapter(
         string? ipcRootDirectory = null,
@@ -121,7 +123,8 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
     {
         Interlocked.Increment(ref _reconcileCount);
 
-        if (PendingExecution is not null && PendingExecution.Key == key)
+        var wireKey = HostToBridgeKeyMapper?.Invoke(key) ?? key;
+        if (PendingExecution is not null && (PendingExecution.Key == key || PendingExecution.Key == wireKey))
         {
             PendingExecution = PendingExecution with { ReconcileRequested = true };
         }
@@ -129,9 +132,9 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
         var cmd = new BridgeReconcileCommand(
             V: BridgeProtocolConstants.Version,
             Type: BridgeProtocolConstants.TypeBridgeReconcile,
-            Match: key.Match,
-            Turn: key.Turn,
-            Choice: key.Choice);
+            Match: wireKey.Match,
+            Turn: wireKey.Turn,
+            Choice: wireKey.Choice);
 
         WriteAtomicToBridge(cmd, "reconcile");
     }
@@ -217,15 +220,16 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
         if (pending is null || pending.ReconcileRequested)
             return false;
 
+        var pendingHostKey = BridgeToHostKeyMapper?.Invoke(pending.Key) ?? pending.Key;
         var active = host.State.ActiveChoice;
-        if (active is null || active.Key != pending.Key || active.State != ChoiceState.Reserved)
+        if (active is null || active.Key != pendingHostKey || active.State != ChoiceState.Reserved)
             return false;
 
         if (_clock() - pending.DispatchedAtUtc < ConfirmationTimeout)
             return false;
 
-        host.NotifyBridgeResponseLost(pending.Key);
-        RequestReconcile(pending.Key);
+        host.NotifyBridgeResponseLost(pendingHostKey);
+        RequestReconcile(pendingHostKey);
         return true;
     }
 
@@ -402,9 +406,13 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
 
     private void ClearPendingIfMatch(ChoiceKey key)
     {
-        if (PendingExecution is not null && PendingExecution.Key == key)
+        if (PendingExecution is not null)
         {
-            PendingExecution = null;
+            var pendingHostKey = BridgeToHostKeyMapper?.Invoke(PendingExecution.Key) ?? PendingExecution.Key;
+            if (PendingExecution.Key == key || pendingHostKey == key)
+            {
+                PendingExecution = null;
+            }
         }
     }
 

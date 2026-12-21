@@ -2,23 +2,37 @@ using System.Text.Json;
 
 namespace PukeyLauncher;
 
+public sealed record LanVerifyResult(
+    bool Reachable,
+    bool Compatible,
+    string? HostModVersion,
+    int? HostProtocolVersion,
+    IReadOnlyList<string> Mismatches,
+    string? Error);
+
+/// <summary>
+/// Safe LAN pre-connect verifier: compares protocol version, mod version, and SHA-256 checksums
+/// against the Host's /manifest.json without ever downloading executables or scripts from peers.
+/// </summary>
 public static class LanSyncClient
 {
-    public static async Task<bool> SyncFromHostAsync(
+    public static async Task<LanVerifyResult> VerifyWithHostAsync(
         string hostIp,
         int syncPort,
-        string localSidecarExePath,
-        string gameDir,
+        int localProtocolVersion,
+        string localModVersion,
+        string? localSidecarExePath,
+        string? localMainLuaPath,
         Action<string> log,
         CancellationToken ct)
     {
         using var http = new HttpClient
         {
-            Timeout = TimeSpan.FromSeconds(30),
+            Timeout = TimeSpan.FromSeconds(5),
         };
 
         string baseUrl = $"http://{hostIp}:{syncPort}";
-        log($"[SYNC] Подключение к {baseUrl}/manifest.json ...");
+        log($"[VERIFY] Проверка версии и контрольных сумм Host ({baseUrl}/manifest.json)...");
 
         SyncManifest? manifest;
         try
@@ -28,84 +42,93 @@ public static class LanSyncClient
         }
         catch (Exception ex)
         {
-            log($"[SYNC] Не удалось получить manifest с Host ({baseUrl}): {ex.Message}");
-            log("[SYNC] Убедись, что на основном ПК запущен Host в PukeyLauncher и открыт порт 7778.");
-            return false;
+            log($"[VERIFY] Не удалось получить manifest.json с Host ({baseUrl}): {ex.Message}");
+            return new LanVerifyResult(
+                Reachable: false,
+                Compatible: false,
+                HostModVersion: null,
+                HostProtocolVersion: null,
+                Mismatches: Array.Empty<string>(),
+                Error: ex.Message);
         }
 
         if (manifest is null)
         {
-            log("[SYNC] Получен пустой manifest.json.");
-            return false;
+            log("[VERIFY] Получен пустой manifest.json.");
+            return new LanVerifyResult(
+                Reachable: false,
+                Compatible: false,
+                HostModVersion: null,
+                HostProtocolVersion: null,
+                Mismatches: Array.Empty<string>(),
+                Error: "Empty manifest.json");
         }
 
-        // 1. Sync PukeySidecar.Cli.exe
-        if (manifest.Sidecar is not null)
+        var mismatches = new List<string>();
+
+        if (manifest.ProtocolVersion != localProtocolVersion)
         {
-            string? localHash = File.Exists(localSidecarExePath)
-                ? GameModInstaller.ComputeSha256(localSidecarExePath)
-                : null;
-
-            if (!string.Equals(localHash, manifest.Sidecar.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                double mb = Math.Round(manifest.Sidecar.Size / 1024.0 / 1024.0, 2);
-                log($"[SYNC] Скачивание PukeySidecar.Cli.exe ({mb:0.##} MB, SHA256={manifest.Sidecar.Sha256[..12]})...");
-                await DownloadAtomicAsync(http, $"{baseUrl}/files/PukeySidecar.Cli.exe", localSidecarExePath, ct);
-                log("[SYNC] PukeySidecar.Cli.exe обновлён.");
-            }
-            else
-            {
-                log($"[SYNC] PukeySidecar.Cli.exe уже актуален (SHA256={manifest.Sidecar.Sha256[..12]}).");
-            }
+            mismatches.Add($"protocolVersion: local={localProtocolVersion}, host={manifest.ProtocolVersion}");
         }
 
-        // 2. Sync PukeyBridge/Scripts/main.lua and install into game + local copy
-        if (manifest.MainLua is not null)
+        if (!string.IsNullOrWhiteSpace(manifest.ModVersion) &&
+            !string.Equals(manifest.ModVersion.Trim(), localModVersion.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            string localLua = Path.Combine(AppContext.BaseDirectory, "PukeyBridge", "Scripts", "main.lua");
-            string? localLuaHash = File.Exists(localLua)
-                ? GameModInstaller.ComputeSha256(localLua)
-                : null;
-
-            if (!string.Equals(localLuaHash, manifest.MainLua.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                log($"[SYNC] Скачивание main.lua (SHA256={manifest.MainLua.Sha256[..12]})...");
-                await DownloadAtomicAsync(http, $"{baseUrl}/files/main.lua", localLua, ct);
-                log("[SYNC] main.lua скачан.");
-            }
-            else
-            {
-                log($"[SYNC] main.lua уже актуален (SHA256={manifest.MainLua.Sha256[..12]}).");
-            }
-
-            if (GameModInstaller.IsValidGameDirectory(gameDir))
-            {
-                GameModInstaller.InstallBridgeLuaAndRole(gameDir, localLua, "guest", log);
-            }
-            else
-            {
-                log("[SYNC] Папка игры не указана — main.lua сохранён локально, но не скопирован в ue4ss/Mods/PukeyBridge.");
-            }
+            mismatches.Add($"modVersion: local={localModVersion}, host={manifest.ModVersion}");
         }
 
-        return true;
+        CompareFileHash("PukeySidecar.Cli.exe", localSidecarExePath, manifest.Sidecar, mismatches);
+        CompareFileHash("main.lua", localMainLuaPath, manifest.MainLua, mismatches);
+
+        if (mismatches.Count == 0)
+        {
+            string hostVer = string.IsNullOrWhiteSpace(manifest.ModVersion) ? localModVersion : manifest.ModVersion;
+            log($"[VERIFY] Версия (v{hostVer}, proto={manifest.ProtocolVersion}) и SHA-256 файлов совпадают с Host.");
+            return new LanVerifyResult(
+                Reachable: true,
+                Compatible: true,
+                HostModVersion: hostVer,
+                HostProtocolVersion: manifest.ProtocolVersion,
+                Mismatches: mismatches,
+                Error: null);
+        }
+
+        log("[VERIFY] Обнаружено несовпадение версии или файлов с Host (передача файлов между игроками отключена в целях безопасности):");
+        foreach (string item in mismatches)
+            log($"[VERIFY]   - {item}");
+        log("[VERIFY] Обнови PUKEY Online из GitHub Releases, чтобы версии Host и Guest совпадали.");
+
+        return new LanVerifyResult(
+            Reachable: true,
+            Compatible: false,
+            HostModVersion: manifest.ModVersion,
+            HostProtocolVersion: manifest.ProtocolVersion,
+            Mismatches: mismatches,
+            Error: "Version or checksum mismatch");
     }
 
-    private static async Task DownloadAtomicAsync(HttpClient http, string url, string destPath, CancellationToken ct)
+    private static void CompareFileHash(
+        string displayName,
+        string? localPath,
+        SyncFileInfo? hostFile,
+        List<string> mismatches)
     {
-        string? dir = Path.GetDirectoryName(destPath);
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
+        if (hostFile is null || string.IsNullOrWhiteSpace(hostFile.Sha256))
+            return;
 
-        string tmpPath = destPath + ".tmp";
-        using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
+        if (string.IsNullOrWhiteSpace(localPath) || !File.Exists(localPath))
         {
-            resp.EnsureSuccessStatusCode();
-            await using var src = await resp.Content.ReadAsStreamAsync(ct);
-            await using var dst = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            await src.CopyToAsync(dst, 81920, ct);
+            mismatches.Add($"{displayName}: локальный файл отсутствует (host SHA256={ShortHash(hostFile.Sha256)})");
+            return;
         }
 
-        File.Move(tmpPath, destPath, overwrite: true);
+        string localHash = GameModInstaller.ComputeSha256(localPath);
+        if (!string.Equals(localHash, hostFile.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            mismatches.Add($"{displayName}: SHA256 local={ShortHash(localHash)} != host={ShortHash(hostFile.Sha256)}");
+        }
     }
+
+    private static string ShortHash(string sha256) =>
+        sha256.Length > 12 ? sha256[..12] : sha256;
 }

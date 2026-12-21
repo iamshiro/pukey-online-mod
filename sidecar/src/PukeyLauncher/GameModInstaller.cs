@@ -73,8 +73,11 @@ public static class GameModInstaller
         if (!IsValidGameDirectory(gameDir))
             return false;
         string win64 = ResolveGameWin64Dir(gameDir!);
-        return Directory.Exists(Path.Combine(win64, "ue4ss")) ||
-               Directory.Exists(Path.Combine(gameDir!, "ue4ss"));
+        bool hasProxyDll = File.Exists(Path.Combine(win64, "dwmapi.dll")) ||
+                           File.Exists(Path.Combine(win64, "xinput1_3.dll"));
+        bool hasCoreDll = File.Exists(Path.Combine(win64, "ue4ss", "UE4SS.dll")) ||
+                          File.Exists(Path.Combine(gameDir!, "ue4ss", "UE4SS.dll"));
+        return hasProxyDll && hasCoreDll;
     }
 
     public static string ResolveUe4ssModsDirectory(string gameDir)
@@ -85,6 +88,15 @@ public static class GameModInstaller
         string win64Mods = Path.Combine(gameDir, "PUKEY_GODDESS_SHOT_TRICK", "Binaries", "Win64", "ue4ss", "Mods");
         return win64Mods;
     }
+
+    private static readonly string[] IncompatibleUe58Hooks =
+    [
+        "HookProcessInternal",
+        "HookProcessLocalScriptFunction",
+        "HookBeginPlay",
+        "HookEndPlay",
+        "HookAActorTick",
+    ];
 
     public static void ConfigureUe4ssConsole(string gameDir, bool showConsole, Action<string> log)
     {
@@ -103,16 +115,32 @@ public static class GameModInstaller
             string val = showConsole ? "1" : "0";
             string text = File.ReadAllText(iniPath);
             string updated = text;
-            updated = Regex.Replace(updated, @"(?m)^(\s*ConsoleEnabled\s*=\s*)\d+", $"${{1}}{val}");
-            updated = Regex.Replace(updated, @"(?m)^(\s*GuiConsoleEnabled\s*=\s*)\d+", $"${{1}}{val}");
-            updated = Regex.Replace(updated, @"(?m)^(\s*GuiConsoleVisible\s*=\s*)\d+", $"${{1}}{val}");
+
+            // Disable UE4SS hooks known to cause Fatal Error during UE 5.8 initialization in PUKEY_GODDESS_SHOT_TRICK.
+            string afterHooks = updated;
+            foreach (string hookKey in IncompatibleUe58Hooks)
+            {
+                afterHooks = Regex.Replace(afterHooks, $@"(?m)^(\s*{hookKey}\s*=\s*)\d+", "${1}0");
+            }
+            bool hooksPatched = !string.Equals(updated, afterHooks, StringComparison.Ordinal);
+            updated = afterHooks;
+
+            string afterConsole = updated;
+            afterConsole = Regex.Replace(afterConsole, @"(?m)^(\s*ConsoleEnabled\s*=\s*)\d+", $"${{1}}{val}");
+            afterConsole = Regex.Replace(afterConsole, @"(?m)^(\s*GuiConsoleEnabled\s*=\s*)\d+", $"${{1}}{val}");
+            afterConsole = Regex.Replace(afterConsole, @"(?m)^(\s*GuiConsoleVisible\s*=\s*)\d+", $"${{1}}{val}");
+            bool consolePatched = !string.Equals(updated, afterConsole, StringComparison.Ordinal);
+            updated = afterConsole;
 
             if (!string.Equals(text, updated, StringComparison.Ordinal))
             {
                 File.WriteAllText(iniPath, updated, Utf8NoBom);
-                log(showConsole
-                    ? "UE4SS-settings.ini: консоль отладки включена."
-                    : "UE4SS-settings.ini: дебаг-окна UE4SS отключены.");
+                if (hooksPatched)
+                    log("UE4SS-settings.ini: отключены несовместимые хуки UE 5.8 (HookProcessInternal/BeginPlay/... = 0).");
+                if (consolePatched)
+                    log(showConsole
+                        ? "UE4SS-settings.ini: консоль отладки включена."
+                        : "UE4SS-settings.ini: дебаг-окна UE4SS отключены.");
             }
         }
         catch (Exception ex)
@@ -172,8 +200,13 @@ public static class GameModInstaller
         log($"Установлена роль в {roleFile} -> {normalizedRole}");
 
         InstallSteamDllIfPresent(scriptsDir, log);
-        EnsureModsTxtEnabled(ResolveUe4ssModsDirectory(gameDir), log);
+        EnsureModsTxtEnabled(ResolveUe4ssModsDirectory(gameDir), log, IsUe4ssInstalled(gameDir));
         ConfigureUe4ssConsole(gameDir, showUe4ssConsole, log);
+
+        if (!IsUe4ssInstalled(gameDir))
+        {
+            log("[WARN] UE4SS не установлен (в Binaries\\Win64 нет dwmapi.dll или ue4ss\\UE4SS.dll). Установи UE4SS в Настройках!");
+        }
     }
 
     public static string? ResolveSteamDllPath()
@@ -228,11 +261,26 @@ public static class GameModInstaller
         }
     }
 
-    private static void EnsureModsTxtEnabled(string modsDir, Action<string> log)
+    private static void EnsureModsTxtEnabled(string modsDir, Action<string> log, bool ue4ssInstalled)
     {
         string modsTxt = Path.Combine(modsDir, "mods.txt");
         if (!File.Exists(modsTxt))
+        {
+            if (ue4ssInstalled)
+            {
+                try
+                {
+                    Directory.CreateDirectory(modsDir);
+                    File.WriteAllText(modsTxt, "PukeyBridge : 1\r\n", Utf8NoBom);
+                    log("Создан ue4ss/Mods/mods.txt (PukeyBridge : 1)");
+                }
+                catch (Exception ex)
+                {
+                    log($"Предупреждение: не удалось создать mods.txt: {ex.Message}");
+                }
+            }
             return;
+        }
 
         try
         {

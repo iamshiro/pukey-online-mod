@@ -23,7 +23,7 @@
           <span class="brand-title">PUKEY</span>
           <span class="brand-sub">ONLINE</span>
         </div>
-        <span class="pill pill-version" id="hdr-version">v0.1.0</span>
+        <span class="pill pill-version" id="hdr-version">v0.1.1</span>
       </div>
 
       <nav class="tabs" role="tablist">
@@ -49,7 +49,7 @@
           </button>
           <span class="pill pill-status" id="hdr-mod-pill">
             <span class="dot dot-green" id="hdr-mod-dot"></span>
-            <span id="hdr-mod-text">Мод: v0.1.0</span>
+            <span id="hdr-mod-text">Мод: v0.1.1</span>
           </span>
           <span class="pill pill-status" id="hdr-net-pill">
             <span class="dot dot-muted" id="hdr-net-dot"></span>
@@ -101,6 +101,15 @@
               <span class="step-num">4</span>
               <span class="step-label" data-i18n="step4">Матч</span>
             </div>
+          </div>
+
+          <!-- UE4SS Missing Warning Banner -->
+          <div class="ue4ss-banner hidden" id="ue4ss-missing-banner">
+            <div class="ue4ss-banner-text">
+              <strong data-i18n="ue4ssBannerTitle">⚠ UE4SS не установлен в папке игры</strong>
+              <span data-i18n="ue4ssBannerDesc">Без UE4SS игра не загрузит мод и Steam-шлюз. Установи в 1 клик перед запуском.</span>
+            </div>
+            <button class="btn btn-cta-green btn-sm" id="btn-banner-install-ue4ss" type="button">⬇ Установить UE4SS</button>
           </div>
 
           <!-- Role cards -->
@@ -331,7 +340,7 @@
               <div class="mod-row-right">
                 <span class="pill pill-game-status" id="set-ue4ss-status">✓ UE4SS</span>
                 <span class="pill pill-game-status" id="set-mod-status">✓ Мод</span>
-                <span class="mono-muted"><strong class="mono-val" id="set-mod-ver">v0.1.0</strong></span>
+                <span class="mono-muted"><strong class="mono-val" id="set-mod-ver">v0.1.1</strong></span>
               </div>
             </div>
             <div class="input-row" style="justify-content: space-between; flex-wrap: wrap;">

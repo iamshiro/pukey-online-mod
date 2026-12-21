@@ -71,8 +71,12 @@ local last_player_checked_key = nil
 local check_ability_active = 0
 local skill_select_glass_active = 0
 local locked_slots = {}
+local pending_locked_slots = {} -- slot_idx -> turn
 local pending_sync_board = nil
+local pending_sync_board_applied = false
 local pending_sync_status = nil
+local pending_sync_status_applied = false
+local maintenance_tick_counter = 0
 local equalized_game_id = nil
 local perk_bonus_applied = false
 local last_drink_turn = nil
@@ -575,11 +579,18 @@ local function apply_sync_board(cmd)
 
     local slots = { h:GetGlassLeft(), h:GetGlassCenter(), h:GetGlassRight() }
     local by_id = {}
+    local by_id_alc = {}
     local by_name = {}
     for _, dd in ipairs(FindAllOf("BCS_DrinkDataAsset") or {}) do
         if dd and dd:IsValid() then
             local ok_id, v_id = pcall(function() return dd.DrinkID end)
-            if ok_id and type(v_id) == "number" then by_id[v_id] = dd end
+            local ok_alc, v_alc = pcall(function() return dd.Alcohol end)
+            if ok_id and type(v_id) == "number" then
+                by_id[v_id] = dd
+                if ok_alc and type(v_alc) == "number" then
+                    by_id_alc[tostring(v_id) .. ":" .. tostring(v_alc)] = dd
+                end
+            end
             by_name[obj_name(dd)] = dd
         end
     end
@@ -588,7 +599,10 @@ local function apply_sync_board(cmd)
     for _, spec in ipairs(cmd.slots) do
         local g = slots[spec.slot + 1]
         if g and g:IsValid() then
-            local target_dd = by_id[spec.drinkId] or by_name[spec.asset]
+            local target_dd = (spec.asset ~= "" and by_name[spec.asset])
+                or by_id_alc[tostring(spec.drinkId) .. ":" .. tostring(spec.alcohol)]
+                or by_id[spec.drinkId]
+            local effective_mult = spec.multiplier
             if target_dd then
                 local ok_set, err_set = pcall(function()
                     g.DrinkData = target_dd
@@ -598,11 +612,16 @@ local function apply_sync_board(cmd)
                 else
                     log("sync_board failed setting DrinkData on slot " .. tostring(spec.slot) .. ": " .. tostring(err_set))
                 end
+                local ok_ba, base_alc = pcall(function() return target_dd.Alcohol end)
+                if ok_ba and type(base_alc) == "number" and base_alc > 0 and spec.alcohol >= 0 and base_alc ~= spec.alcohol then
+                    effective_mult = spec.multiplier * (spec.alcohol / base_alc)
+                    log("sync_board adjusted multiplier slot=" .. tostring(spec.slot) .. " hostAlc=" .. tostring(spec.alcohol) .. " localBase=" .. tostring(base_alc) .. " mult=" .. string.format("%.4f", effective_mult))
+                end
             else
                 log("sync_board missing DrinkDataAsset for slot=" .. tostring(spec.slot) .. " drinkId=" .. tostring(spec.drinkId))
             end
             pcall(function()
-                g.EffectToDrink.Multiplier = spec.multiplier
+                g.EffectToDrink.Multiplier = effective_mult
             end)
         end
     end
@@ -616,7 +635,8 @@ local function handle_sync_board(cmd)
         cmd = cmd,
         applied_before_take = false,
     }
-    pcall(apply_sync_board, cmd)
+    local ok, applied = pcall(apply_sync_board, cmd)
+    pending_sync_board_applied = (ok and applied == true)
 end
 
 local function apply_sync_drinker_status(cmd, include_current)
@@ -637,22 +657,42 @@ local function apply_sync_drinker_status(cmd, include_current)
     return true
 end
 
-local function handle_sync_drinker_status(cmd)
-    pending_sync_status = cmd
+local function try_apply_pending_sync_status()
+    local cmd = pending_sync_status
+    if not cmd then return false end
     if cmd.phase == "TurnStart" or cmd.phase == "GlobalRuleUpdated" or cmd.phase == "ReconnectSync" then
-        pcall(apply_sync_drinker_status, cmd, true)
-        return
+        local ok, applied = pcall(apply_sync_drinker_status, cmd, true)
+        if ok and applied == true then
+            pending_sync_status_applied = true
+            return true
+        end
+        return false
     end
     if cmd.phase == "PerkUpdated" then
         -- Apply updated AlcoholMax immediately (without overwriting mid-turn AlcoholCurrent).
         perk_bonus_applied = true
-        pcall(apply_sync_drinker_status, cmd, false)
-        return
+        local ok, applied = pcall(apply_sync_drinker_status, cmd, false)
+        if ok and applied == true then
+            pending_sync_status_applied = true
+            return true
+        end
+        return false
     end
     -- Only overwrite AlcoholCurrent immediately if Guest has already finished Drink for this turn;
     -- otherwise defer AlcoholCurrent until Drink post-hook so Guest Drink doesn't add on top (double effect).
     local guest_drank_this_turn = (last_drink_turn == cmd.turn and drink_calls_in_turn >= 2)
-    pcall(apply_sync_drinker_status, cmd, guest_drank_this_turn)
+    local ok, applied = pcall(apply_sync_drinker_status, cmd, guest_drank_this_turn)
+    if ok and applied == true and guest_drank_this_turn then
+        pending_sync_status_applied = true
+        return true
+    end
+    return false
+end
+
+local function handle_sync_drinker_status(cmd)
+    pending_sync_status = cmd
+    pending_sync_status_applied = false
+    try_apply_pending_sync_status()
 end
 
 local function handle_execute(cmd)
@@ -806,6 +846,7 @@ local function handle_release_ai(cmd)
 end
 
 local function unlock_slot(slot_idx)
+    pending_locked_slots[slot_idx] = nil
     local g = locked_slots[slot_idx]
     locked_slots[slot_idx] = nil
     if g and g:IsValid() then
@@ -814,7 +855,10 @@ local function unlock_slot(slot_idx)
     end
 end
 
-local function unlock_all_slots()
+local function unlock_all_slots(clear_pending)
+    if clear_pending ~= false then
+        pending_locked_slots = {}
+    end
     for slot_idx, g in pairs(locked_slots) do
         locked_slots[slot_idx] = nil
         if g and g:IsValid() then
@@ -824,27 +868,48 @@ local function unlock_all_slots()
     end
 end
 
-local function handle_lock_slot(cmd)
-    if not enabled or cmd.slot == nil or cmd.slot < 0 or cmd.slot > 2 then return end
+local function clear_stale_locks(current_turn)
+    if type(current_turn) ~= "number" then return end
+    for slot_idx, lock_turn in pairs(pending_locked_slots) do
+        if type(lock_turn) == "number" and lock_turn < current_turn then
+            unlock_slot(slot_idx)
+        end
+    end
+end
+
+local function reapply_locked_slots()
+    if not enabled or check_ability_active > 0 or skill_select_glass_active > 0 then return end
+    if next(pending_locked_slots) == nil then return end
+
     local game = FindFirstOf("BCS_MainGameSubsystem")
     if not game or not game:IsValid() then return end
     local h = game.GlassPlacementHandler
-    if not h or not h:IsValid() then return end
+    if not h or not h:IsValid() or #h.GlassesOnBoard ~= 3 then return end
 
-    local g = nil
-    if cmd.slot == 0 then g = h:GetGlassLeft()
-    elseif cmd.slot == 1 then g = h:GetGlassCenter()
-    elseif cmd.slot == 2 then g = h:GetGlassRight()
-    end
-    if not g or not g:IsValid() then return end
-
-    -- Do not lock if local Player already selected this glass.
+    local cur_turn = game.CurrentTurn or 0
     local player_id = obj_name(game.Player)
-    if player_id ~= "" and obj_name(g.SelectedBy) == player_id then return end
+    local slots = { h:GetGlassLeft(), h:GetGlassCenter(), h:GetGlassRight() }
 
-    pcall(function() g:SetActorEnableCollision(false) end)
-    pcall(function() g:SetShuffleBrightness(0.25) end)
-    locked_slots[cmd.slot] = g
+    for slot_idx, lock_turn in pairs(pending_locked_slots) do
+        if type(lock_turn) == "number" and cur_turn > lock_turn then
+            unlock_slot(slot_idx)
+        else
+            local g = slots[slot_idx + 1]
+            if g and g:IsValid() then
+                if player_id == "" or obj_name(g.SelectedBy) ~= player_id then
+                    pcall(function() g:SetActorEnableCollision(false) end)
+                    pcall(function() g:SetShuffleBrightness(0.25) end)
+                    locked_slots[slot_idx] = g
+                end
+            end
+        end
+    end
+end
+
+local function handle_lock_slot(cmd)
+    if not enabled or cmd.slot == nil or cmd.slot < 0 or cmd.slot > 2 then return end
+    pending_locked_slots[cmd.slot] = cmd.turn or 0
+    reapply_locked_slots()
     log("locked opponent slot=" .. tostring(cmd.slot) .. " turn=" .. tostring(cmd.turn))
 end
 
@@ -868,8 +933,17 @@ local function disable_bridge(reason)
     enabled = false
     check_ability_active = 0
     skill_select_glass_active = 0
-    unlock_all_slots()
+    unlock_all_slots(true)
+    equalized_game_id = nil
+    last_board_state_key = nil
+    last_player_selected_key = nil
     last_player_checked_key = nil
+    last_bust_emitted_key = nil
+    pending_sync_board = nil
+    pending_sync_board_applied = false
+    pending_sync_status = nil
+    pending_sync_status_applied = false
+    perk_bonus_applied = false
     log("disabled (" .. tostring(reason) .. ")")
     local h = held
     if not h or h.reserved then return end
@@ -1059,14 +1133,31 @@ ExecuteInGameThread(function()
             drink_calls_in_turn = 0
             check_ability_active = 0
             skill_select_glass_active = 0
-            unlock_all_slots()
             last_player_checked_key = nil
+            local cur_turn = nil
+            pcall(function()
+                local game = FindFirstOf("BCS_MainGameSubsystem")
+                if game and game:IsValid() then cur_turn = game.CurrentTurn end
+            end)
+            -- Only clear locks from earlier turns; keep & re-apply current-turn locks if opponent already selected.
+            if cur_turn ~= nil then
+                clear_stale_locks(cur_turn)
+            else
+                unlock_all_slots(false)
+            end
             if bridge_role == "host" then
                 maybe_publish_host_board_state(last_choice_id)
-            elseif pending_sync_board then
-                pending_sync_board.applied_before_take = false
-                pcall(apply_sync_board, pending_sync_board.cmd)
+            else
+                if pending_sync_status and not pending_sync_status_applied then
+                    try_apply_pending_sync_status()
+                end
+                if pending_sync_board then
+                    pending_sync_board.applied_before_take = false
+                    local ok, applied = pcall(apply_sync_board, pending_sync_board.cmd)
+                    pending_sync_board_applied = (ok and applied == true)
+                end
             end
+            reapply_locked_slots()
         end)
 
     RegisterHook("/Script/Bacchus.BCS_AbilitySystemFunctionLibrary:GiveAbilityAndActivateOnceWithEventData",
@@ -1311,7 +1402,8 @@ ExecuteInGameThread(function()
                     unlock_all_slots()
                     last_player_checked_key = nil
                     if pending_sync_status and pending_sync_status.phase ~= "TurnStart" and pending_sync_status.turn == turn_val then
-                        pcall(apply_sync_drinker_status, pending_sync_status, true)
+                        local ok_s, applied_s = pcall(apply_sync_drinker_status, pending_sync_status, true)
+                        if ok_s and applied_s == true then pending_sync_status_applied = true end
                         p_alc = p_st.AlcoholCurrent or p_alc
                         p_max = p_st.AlcoholMax or p_max
                         b_alc = b_st.AlcoholCurrent or b_alc
@@ -1337,12 +1429,18 @@ ExecuteInGameThread(function()
                 last_board_state_key = nil
                 maybe_publish_host_board_state(last_choice_id)
             end
+            if enabled and skill_select_glass_active == 0 and check_ability_active == 0 then
+                reapply_locked_slots()
+            end
         end
         if id:find("CheckGlassAlcohol", 1, true) then
             if check_ability_active > 0 then
                 check_ability_active = check_ability_active - 1
             end
             log("CheckGlassAlcohol ended (active=" .. tostring(check_ability_active) .. ")")
+            if enabled and check_ability_active == 0 and skill_select_glass_active == 0 then
+                reapply_locked_slots()
+            end
         end
 
         if not held and not candidate then return end
@@ -1404,12 +1502,45 @@ ExecuteInGameThread(function()
     log("ready off (F5=Steam invite, F6=enable, F8=disable, role=" .. bridge_role .. ", ipc=" .. ipc_root .. ")")
 end)
 
+local function run_deferred_maintenance()
+    if not enabled then return end
+    if bridge_role == "host" then
+        if equalized_game_id == nil then
+            maybe_publish_host_board_state(last_choice_id)
+        end
+    else
+        if pending_sync_status and not pending_sync_status_applied then
+            try_apply_pending_sync_status()
+        end
+        if pending_sync_board and not pending_sync_board_applied then
+            local ok, applied = pcall(apply_sync_board, pending_sync_board.cmd)
+            pending_sync_board_applied = (ok and applied == true)
+        end
+    end
+    reapply_locked_slots()
+end
+
 LoopAsync(POLL_INTERVAL_MS, function()
     pcall(poll_to_bridge)
     if steam_dll_loaded and steam_fn_tick then
         ExecuteInGameThread(function()
             pcall(steam_fn_tick)
         end)
+    end
+    if enabled then
+        maintenance_tick_counter = maintenance_tick_counter + 1
+        if maintenance_tick_counter >= 8 then
+            maintenance_tick_counter = 0
+            local need_maint = (next(pending_locked_slots) ~= nil)
+                or (bridge_role == "host" and equalized_game_id == nil)
+                or (bridge_role == "guest" and ((pending_sync_status ~= nil and not pending_sync_status_applied)
+                    or (pending_sync_board ~= nil and not pending_sync_board_applied)))
+            if need_maint then
+                ExecuteInGameThread(function()
+                    pcall(run_deferred_maintenance)
+                end)
+            end
+        end
     end
     return false
 end)

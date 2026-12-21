@@ -588,6 +588,165 @@ public sealed class TwoCopyT08Tests
         }
     }
 
+    [Fact]
+    public void T08_SlotCollisionWithHostLocalSelection_IsRejectedWithoutPausingAndAllowsFallbackSlot()
+    {
+        string dirA = CreateTempDir("hostA_collision");
+        string dirB = CreateTempDir("guestB_collision");
+
+        try
+        {
+            using var host = new TwoCopyHostSession(
+                matchId: "m1",
+                turn: 4,
+                initialSeq: 10,
+                ipcDir: dirA,
+                bindAddress: IPAddress.Loopback,
+                port: 0,
+                clearSpool: true)
+            {
+                EnableSlotLockBroadcast = true,
+            };
+            host.Start();
+            host.OpenInitialChoice("c9", PlayerId.B, [0, 1, 2]);
+
+            using var guest = new TwoCopyGuestSession(ipcDir: dirB, clearSpool: true);
+            guest.Connect("127.0.0.1", host.BoundPort);
+
+            Assert.True(PumpUntil(host, guest, () => guest.LastChoiceRequestedForB is { Turn: 4, Choice: "c9" }));
+
+            // Host A selects slot 2 locally and sends BridgeReady(choice=c5, busy=2, slots=[0,1]).
+            WriteAtomicToSidecar(dirA, "0001_ps_a", BridgeProtocolJson.Serialize(new BridgePlayerSelectedMessage(
+                0, "BridgePlayerSelected", "m1", 4, "c5", 2, "G2", "h4")));
+            WriteAtomicToSidecar(dirA, "0002_rd_a", BridgeProtocolJson.Serialize(new BridgeReadyMessage(
+                0, "BridgeReady", "m1", 4, "c5", [0, 1], 2, "h4")));
+
+            // Drain initial BridgeLockSlot(2) on Guest B.
+            Assert.True(PumpUntil(host, guest, () => PopNextToBridge(dirB) is not null));
+
+            // Guest B sends colliding ChooseGlass(slot=2) anyway (race / unlocked glass).
+            Assert.True(guest.SendChooseGlass(2));
+
+            // Host must re-send BridgeLockSlot(2), NOT dispatch BridgeExecute(slot=2) to Copy A, and NOT pause!
+            string? relockJson = null;
+            Assert.True(PumpUntil(host, guest, () => (relockJson ??= PopNextToBridge(dirB)) is not null));
+            var parsedRelock = BridgeProtocolJson.ParseLockSlot(relockJson!);
+            Assert.True(parsedRelock.IsValid);
+            Assert.Equal(2, parsedRelock.Value!.Slot);
+            Assert.Null(PopNextToBridge(dirA));
+            Assert.False(host.IsPaused);
+            Assert.Equal(ChoiceState.Open, host.Engine.State.ActiveChoice!.State);
+            Assert.Equal(10, host.Engine.State.Seq);
+
+            // Guest B then selects valid slot 1 -> Host executes cleanly on c5 and confirms both B and A!
+            Assert.True(guest.SendChooseGlass(1));
+            string? execJson = null;
+            Assert.True(PumpUntil(host, guest, () => (execJson ??= PopNextToBridge(dirA)) is not null));
+            using (var doc = JsonDocument.Parse(execJson!))
+            {
+                // Pop BridgeLockSlot(1) if it preceded BridgeExecute.
+                if (doc.RootElement.GetProperty("type").GetString() == "BridgeLockSlot")
+                {
+                    execJson = null;
+                    Assert.True(PumpUntil(host, guest, () => (execJson ??= PopNextToBridge(dirA)) is not null));
+                }
+            }
+            using (var execDoc = JsonDocument.Parse(execJson!))
+            {
+                Assert.Equal("BridgeExecute", execDoc.RootElement.GetProperty("type").GetString());
+                Assert.Equal("c5", execDoc.RootElement.GetProperty("choice").GetString());
+                Assert.Equal(1, execDoc.RootElement.GetProperty("slot").GetInt32());
+            }
+
+            WriteAtomicToSidecar(dirA, "0003_cf_a", BridgeProtocolJson.Serialize(new BridgeConfirmedMessage(
+                0, "BridgeConfirmed", "m1", 4, "c5", 1, "G1", true)));
+            Assert.True(PumpUntil(host, guest, () => host.Engine.State.Seq == 12 && !host.IsPaused));
+        }
+        finally
+        {
+            TryDeleteDir(dirA);
+            TryDeleteDir(dirB);
+        }
+    }
+
+    [Fact]
+    public void T08_BridgeRejectedWithRemappedChoiceId_ReconcilesUsingBridgeKeyAndReopensCleanly()
+    {
+        string dirA = CreateTempDir("hostA_reconcile_map");
+        string dirB = CreateTempDir("guestB_reconcile_map");
+
+        try
+        {
+            using var host = new TwoCopyHostSession(
+                matchId: "m1",
+                turn: 4,
+                initialSeq: 10,
+                ipcDir: dirA,
+                bindAddress: IPAddress.Loopback,
+                port: 0,
+                clearSpool: true);
+            host.Start();
+            host.OpenInitialChoice("c9", PlayerId.B, [0, 1, 2]);
+
+            using var guest = new TwoCopyGuestSession(ipcDir: dirB, clearSpool: true);
+            guest.Connect("127.0.0.1", host.BoundPort);
+            Assert.True(PumpUntil(host, guest, () => guest.LastChoiceRequestedForB is { Turn: 4, Choice: "c9" }));
+
+            // Copy A holds choice c5 (different ID from host's c9!).
+            WriteAtomicToSidecar(dirA, "0001_rd", BridgeProtocolJson.Serialize(new BridgeReadyMessage(
+                0, "BridgeReady", "m1", 4, "c5", [0, 1], 2, "h4")));
+            Assert.True(PumpUntil(host, guest, () => host.Bridge.LastReady is { Choice: "c5" }));
+
+            // Guest chooses slot 0 -> Host dispatches BridgeExecute(choice=c5, slot=0).
+            Assert.True(guest.SendChooseGlass(0));
+            string? exec1 = null;
+            Assert.True(PumpUntil(host, guest, () => (exec1 ??= PopNextToBridge(dirA)) is not null));
+            using (var doc = JsonDocument.Parse(exec1!))
+            {
+                Assert.Equal("BridgeExecute", doc.RootElement.GetProperty("type").GetString());
+                Assert.Equal("c5", doc.RootElement.GetProperty("choice").GetString());
+            }
+
+            // Copy A rejects c5 -> Host must send BridgeReconcile with bridge key "c5" (NOT host key "c9"!).
+            WriteAtomicToSidecar(dirA, "0002_rej", BridgeProtocolJson.Serialize(new BridgeRejectedMessage(
+                0, "BridgeRejected", "m1", 4, "c5", 0, "unavailable")));
+            string? recJson = null;
+            Assert.True(PumpUntil(host, guest, () => (recJson ??= PopNextToBridge(dirA)) is not null));
+            using (var doc = JsonDocument.Parse(recJson!))
+            {
+                Assert.Equal("BridgeReconcile", doc.RootElement.GetProperty("type").GetString());
+                Assert.Equal("c5", doc.RootElement.GetProperty("choice").GetString());
+            }
+
+            // Copy A replies not_executed for c5 -> Host reopens c10 for B with [0,1] without pausing and restores c5 ready.
+            WriteAtomicToSidecar(dirA, "0003_recres", BridgeProtocolJson.Serialize(new BridgeReconcileResultMessage(
+                0, "BridgeReconcileResult", "m1", 4, "c5", "not_executed", null)));
+            Assert.True(PumpUntil(host, guest, () => guest.LastChoiceRequestedForB is { Turn: 4, Choice: "c10" }));
+            Assert.False(host.IsPaused);
+            Assert.Equal([0, 1], guest.LastChoiceRequestedForB!.Slots);
+
+            // Guest selects slot 1 on c10 -> Host executes on restored c5 immediately without needing another BridgeReady!
+            Assert.True(guest.SendChooseGlass(1));
+            string? exec2 = null;
+            Assert.True(PumpUntil(host, guest, () => (exec2 ??= PopNextToBridge(dirA)) is not null));
+            using (var doc = JsonDocument.Parse(exec2!))
+            {
+                Assert.Equal("BridgeExecute", doc.RootElement.GetProperty("type").GetString());
+                Assert.Equal("c5", doc.RootElement.GetProperty("choice").GetString());
+                Assert.Equal(1, doc.RootElement.GetProperty("slot").GetInt32());
+            }
+
+            WriteAtomicToSidecar(dirA, "0004_cf", BridgeProtocolJson.Serialize(new BridgeConfirmedMessage(
+                0, "BridgeConfirmed", "m1", 4, "c5", 1, "G1", true)));
+            Assert.True(PumpUntil(host, guest, () => host.Engine.State.Seq == 11 && !host.IsPaused));
+        }
+        finally
+        {
+            TryDeleteDir(dirA);
+            TryDeleteDir(dirB);
+        }
+    }
+
     private static void TryDeleteDir(string path)
     {
         try

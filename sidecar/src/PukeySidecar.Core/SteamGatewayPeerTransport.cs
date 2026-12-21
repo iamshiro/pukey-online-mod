@@ -96,6 +96,7 @@ public sealed class SteamGatewayHostTransport : IHostPeerTransport
     private readonly int _gatewayPort;
     private readonly bool _autoCreateLobby;
     private readonly TimeSpan _connectTimeout;
+    private readonly TimeSpan _reconnectInterval;
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentQueue<string> _inboundLines = new();
     private readonly object _writeLock = new();
@@ -109,7 +110,14 @@ public sealed class SteamGatewayHostTransport : IHostPeerTransport
     private bool _disposed;
     private SteamGatewayState _state = SteamGatewayState.Empty;
 
-    public bool IsGatewayConnected => _client is { Connected: true };
+    public bool IsGatewayConnected
+    {
+        get
+        {
+            lock (_writeLock)
+                return _client is { Connected: true };
+        }
+    }
     public bool IsGuestConnected => IsGatewayConnected && _peerConnected;
     public SteamGatewayState State { get { lock (_stateLock) return _state; } }
     public string TransportDescription => $"Steam SDR Gateway {_gatewayHost}:{_gatewayPort}";
@@ -124,12 +132,14 @@ public sealed class SteamGatewayHostTransport : IHostPeerTransport
         string gatewayHost = SteamGatewayProtocol.DefaultHost,
         int gatewayPort = SteamGatewayProtocol.DefaultPort,
         bool autoCreateLobby = false,
-        TimeSpan? connectTimeout = null)
+        TimeSpan? connectTimeout = null,
+        TimeSpan? reconnectInterval = null)
     {
         _gatewayHost = string.IsNullOrWhiteSpace(gatewayHost) ? SteamGatewayProtocol.DefaultHost : gatewayHost;
         _gatewayPort = gatewayPort > 0 ? gatewayPort : SteamGatewayProtocol.DefaultPort;
         _autoCreateLobby = autoCreateLobby;
         _connectTimeout = connectTimeout ?? TimeSpan.FromSeconds(5);
+        _reconnectInterval = reconnectInterval ?? TimeSpan.FromMilliseconds(800);
     }
 
     public void Start()
@@ -141,11 +151,14 @@ public sealed class SteamGatewayHostTransport : IHostPeerTransport
         var client = SteamGatewayHostTransport.ConnectWithRetry(_gatewayHost, _gatewayPort, _connectTimeout, _cts.Token);
 
         var stream = client.GetStream();
-        _client = client;
-        _writer = new StreamWriter(stream, Utf8NoBom) { AutoFlush = true, NewLine = "\n" };
+        lock (_writeLock)
+        {
+            _client = client;
+            _writer = new StreamWriter(stream, Utf8NoBom) { AutoFlush = true, NewLine = "\n" };
+        }
 
         UpdateState(s => s with { GatewayConnected = true, LastError = null });
-        _readLoop = Task.Run(() => ReadLoopAsync(stream, _cts.Token));
+        _readLoop = Task.Run(() => ConnectionLoopAsync(client, stream, _cts.Token));
 
         RequestStatus();
         if (_autoCreateLobby)
@@ -198,7 +211,83 @@ public sealed class SteamGatewayHostTransport : IHostPeerTransport
         }
     }
 
-    private async Task ReadLoopAsync(NetworkStream stream, CancellationToken ct)
+    private async Task ConnectionLoopAsync(TcpClient initialClient, NetworkStream initialStream, CancellationToken ct)
+    {
+        TcpClient? currentClient = initialClient;
+        NetworkStream? currentStream = initialStream;
+
+        while (!ct.IsCancellationRequested && !_disposed)
+        {
+            await ReadLoopOnceAsync(currentStream!, ct).ConfigureAwait(false);
+
+            bool wasConnected = _peerConnected;
+            _peerConnected = false;
+            _inboundLines.Clear();
+            lock (_writeLock)
+            {
+                try { _writer?.Dispose(); } catch { /* ignore */ }
+                _writer = null;
+                try { _client?.Dispose(); } catch { /* ignore */ }
+                _client = null;
+            }
+            currentClient = null;
+            currentStream = null;
+
+            UpdateState(s => s with
+            {
+                GatewayConnected = false,
+                SteamReady = false,
+                PeerConnected = false,
+                PeerSteamId = "0",
+                PeerName = "",
+                LobbyId = "0",
+            });
+            if (wasConnected)
+            {
+                OnGuestDisconnected?.Invoke();
+            }
+
+            if (ct.IsCancellationRequested || _disposed)
+                break;
+
+            OnSteamEvent?.Invoke("[STEAM] Соединение со шлюзом игры потеряно — ожидание перезапуска игры…");
+
+            while (!ct.IsCancellationRequested && !_disposed)
+            {
+                var reconnected = await TryConnectOnceAsync(_gatewayHost, _gatewayPort, ct).ConfigureAwait(false);
+                if (reconnected is not null)
+                {
+                    currentClient = reconnected;
+                    currentStream = reconnected.GetStream();
+                    lock (_writeLock)
+                    {
+                        if (_disposed || ct.IsCancellationRequested)
+                        {
+                            try { reconnected.Dispose(); } catch { /* ignore */ }
+                            return;
+                        }
+                        _client = reconnected;
+                        _writer = new StreamWriter(currentStream, Utf8NoBom) { AutoFlush = true, NewLine = "\n" };
+                    }
+                    UpdateState(s => s with { GatewayConnected = true, LastError = null });
+                    OnSteamEvent?.Invoke("[STEAM] Шлюз игры переподключён.");
+                    RequestStatus();
+                    break;
+                }
+
+                try
+                {
+                    await Task.Delay(_reconnectInterval, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    private async Task ReadLoopOnceAsync(NetworkStream stream, CancellationToken ct)
     {
         try
         {
@@ -232,15 +321,22 @@ public sealed class SteamGatewayHostTransport : IHostPeerTransport
         {
             // Normal shutdown.
         }
-        finally
+    }
+
+    internal static async Task<TcpClient?> TryConnectOnceAsync(string host, int port, CancellationToken ct)
+    {
+        var client = new TcpClient { NoDelay = true };
+        try
         {
-            bool wasConnected = _peerConnected;
-            _peerConnected = false;
-            UpdateState(s => s with { GatewayConnected = false, PeerConnected = false });
-            if (wasConnected)
-            {
-                OnGuestDisconnected?.Invoke();
-            }
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            attemptCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
+            await client.ConnectAsync(host, port, attemptCts.Token).ConfigureAwait(false);
+            return client;
+        }
+        catch
+        {
+            try { client.Dispose(); } catch { /* ignore */ }
+            return null;
         }
     }
 
@@ -434,8 +530,9 @@ public sealed class SteamGatewayHostTransport : IHostPeerTransport
         {
             try { _writer?.Dispose(); } catch { /* ignore */ }
             _writer = null;
+            try { _client?.Dispose(); } catch { /* ignore */ }
+            _client = null;
         }
-        try { _client?.Dispose(); } catch { /* ignore */ }
         try { _readLoop?.Wait(TimeSpan.FromMilliseconds(500)); } catch { /* ignore */ }
         _cts.Dispose();
     }
@@ -453,6 +550,7 @@ public sealed class SteamGatewayGuestTransport : IGuestPeerTransport
     private readonly string _gatewayHost;
     private readonly int _gatewayPort;
     private readonly TimeSpan _connectTimeout;
+    private readonly TimeSpan _reconnectInterval;
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentQueue<string> _inboundLines = new();
     private readonly object _writeLock = new();
@@ -466,7 +564,14 @@ public sealed class SteamGatewayGuestTransport : IGuestPeerTransport
     private bool _disposed;
     private SteamGatewayState _state = SteamGatewayState.Empty;
 
-    public bool IsGatewayConnected => _client is { Connected: true };
+    public bool IsGatewayConnected
+    {
+        get
+        {
+            lock (_writeLock)
+                return _client is { Connected: true };
+        }
+    }
     public bool IsHostConnected => IsGatewayConnected && _hostConnected;
     public bool IsConnected => IsGatewayConnected;
     public SteamGatewayState State { get { lock (_stateLock) return _state; } }
@@ -481,11 +586,13 @@ public sealed class SteamGatewayGuestTransport : IGuestPeerTransport
     public SteamGatewayGuestTransport(
         string gatewayHost = SteamGatewayProtocol.DefaultHost,
         int gatewayPort = SteamGatewayProtocol.DefaultPort,
-        TimeSpan? connectTimeout = null)
+        TimeSpan? connectTimeout = null,
+        TimeSpan? reconnectInterval = null)
     {
         _gatewayHost = string.IsNullOrWhiteSpace(gatewayHost) ? SteamGatewayProtocol.DefaultHost : gatewayHost;
         _gatewayPort = gatewayPort > 0 ? gatewayPort : SteamGatewayProtocol.DefaultPort;
         _connectTimeout = connectTimeout ?? TimeSpan.FromSeconds(5);
+        _reconnectInterval = reconnectInterval ?? TimeSpan.FromMilliseconds(800);
     }
 
     public void Connect()
@@ -497,11 +604,14 @@ public sealed class SteamGatewayGuestTransport : IGuestPeerTransport
         var client = SteamGatewayHostTransport.ConnectWithRetry(_gatewayHost, _gatewayPort, _connectTimeout, _cts.Token);
 
         var stream = client.GetStream();
-        _client = client;
-        _writer = new StreamWriter(stream, Utf8NoBom) { AutoFlush = true, NewLine = "\n" };
+        lock (_writeLock)
+        {
+            _client = client;
+            _writer = new StreamWriter(stream, Utf8NoBom) { AutoFlush = true, NewLine = "\n" };
+        }
 
         UpdateState(s => s with { GatewayConnected = true, LastError = null });
-        _readLoop = Task.Run(() => ReadLoopAsync(stream, _cts.Token));
+        _readLoop = Task.Run(() => ConnectionLoopAsync(client, stream, _cts.Token));
         RequestStatus();
     }
 
@@ -543,7 +653,79 @@ public sealed class SteamGatewayGuestTransport : IGuestPeerTransport
         }
     }
 
-    private async Task ReadLoopAsync(NetworkStream stream, CancellationToken ct)
+    private async Task ConnectionLoopAsync(TcpClient initialClient, NetworkStream initialStream, CancellationToken ct)
+    {
+        TcpClient? currentClient = initialClient;
+        NetworkStream? currentStream = initialStream;
+
+        while (!ct.IsCancellationRequested && !_disposed)
+        {
+            await ReadLoopOnceAsync(currentStream!, ct).ConfigureAwait(false);
+
+            _hostConnected = false;
+            _inboundLines.Clear();
+            lock (_writeLock)
+            {
+                try { _writer?.Dispose(); } catch { /* ignore */ }
+                _writer = null;
+                try { _client?.Dispose(); } catch { /* ignore */ }
+                _client = null;
+            }
+            currentClient = null;
+            currentStream = null;
+
+            UpdateState(s => s with
+            {
+                GatewayConnected = false,
+                SteamReady = false,
+                PeerConnected = false,
+                PeerSteamId = "0",
+                PeerName = "",
+                LobbyId = "0",
+            });
+            OnDisconnected?.Invoke();
+
+            if (ct.IsCancellationRequested || _disposed)
+                break;
+
+            OnSteamEvent?.Invoke("[STEAM] Соединение со шлюзом игры потеряно — ожидание перезапуска игры…");
+
+            while (!ct.IsCancellationRequested && !_disposed)
+            {
+                var reconnected = await SteamGatewayHostTransport.TryConnectOnceAsync(_gatewayHost, _gatewayPort, ct).ConfigureAwait(false);
+                if (reconnected is not null)
+                {
+                    currentClient = reconnected;
+                    currentStream = reconnected.GetStream();
+                    lock (_writeLock)
+                    {
+                        if (_disposed || ct.IsCancellationRequested)
+                        {
+                            try { reconnected.Dispose(); } catch { /* ignore */ }
+                            return;
+                        }
+                        _client = reconnected;
+                        _writer = new StreamWriter(currentStream, Utf8NoBom) { AutoFlush = true, NewLine = "\n" };
+                    }
+                    UpdateState(s => s with { GatewayConnected = true, LastError = null });
+                    OnSteamEvent?.Invoke("[STEAM] Шлюз игры переподключён.");
+                    RequestStatus();
+                    break;
+                }
+
+                try
+                {
+                    await Task.Delay(_reconnectInterval, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    private async Task ReadLoopOnceAsync(NetworkStream stream, CancellationToken ct)
     {
         try
         {
@@ -576,12 +758,6 @@ public sealed class SteamGatewayGuestTransport : IGuestPeerTransport
         catch (ObjectDisposedException)
         {
             // Normal shutdown.
-        }
-        finally
-        {
-            _hostConnected = false;
-            UpdateState(s => s with { GatewayConnected = false, PeerConnected = false });
-            OnDisconnected?.Invoke();
         }
     }
 
@@ -742,8 +918,9 @@ public sealed class SteamGatewayGuestTransport : IGuestPeerTransport
         {
             try { _writer?.Dispose(); } catch { /* ignore */ }
             _writer = null;
+            try { _client?.Dispose(); } catch { /* ignore */ }
+            _client = null;
         }
-        try { _client?.Dispose(); } catch { /* ignore */ }
         try { _readLoop?.Wait(TimeSpan.FromMilliseconds(500)); } catch { /* ignore */ }
         _cts.Dispose();
     }

@@ -153,6 +153,15 @@ public static class TwoCopyRunner
             AllowDirectExtraTwoHandsExecute = true,
         };
 
+        // In live UE5 gameplay each player's game instance enforces actual hand/trick card ownership;
+        // do not artificially cap multi-turn Check/TwoHands/DemonLiver usage inside HostEngine.
+        foreach (var player in session.Engine.State.Players.Values)
+        {
+            player.PersonalCheckCharges = 99;
+            player.TwoHandsCharges = 99;
+            player.DemonLiverCharges = 99;
+        }
+
         var (logHost, logHostCleanup, logHostPath) = CreateFileLogger("host");
         using var _hostLogGuard = logHostCleanup;
         session.OnLog += logHost;

@@ -8,19 +8,26 @@ namespace PukeyLauncher;
 public sealed record SyncFileInfo(string Sha256, long Size);
 
 public sealed record SyncManifest(
+    int ProtocolVersion,
+    string ModVersion,
     string UpdatedUtc,
     SyncFileInfo? Sidecar,
-    SyncFileInfo? MainLua);
+    SyncFileInfo? MainLua,
+    SyncFileInfo? SteamDll = null);
 
 /// <summary>
-/// Minimal HTTP/1.1 LAN file server built on TcpListener (requires NO Administrator / HTTP URLACL permissions).
-/// Serves /manifest.json, /files/PukeySidecar.Cli.exe, and /files/main.lua to the Guest PC.
+/// Read-only HTTP/1.1 LAN manifest server built on TcpListener (requires NO Administrator / HTTP URLACL permissions).
+/// Serves ONLY /manifest.json (protocol version, mod version, and SHA-256 checksums) for safe pre-connect verification.
+/// Executable files and scripts are never transferred between peers.
 /// </summary>
 public sealed class LanSyncServer : IDisposable
 {
     private readonly int _port;
+    private readonly int _protocolVersion;
+    private readonly string _modVersion;
     private readonly Func<string?> _getSidecarPath;
     private readonly Func<string?> _getMainLuaPath;
+    private readonly Func<string?>? _getSteamDllPath;
     private readonly Action<string> _log;
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -30,13 +37,19 @@ public sealed class LanSyncServer : IDisposable
 
     public LanSyncServer(
         int port,
+        int protocolVersion,
+        string modVersion,
         Func<string?> getSidecarPath,
         Func<string?> getMainLuaPath,
-        Action<string> log)
+        Action<string> log,
+        Func<string?>? getSteamDllPath = null)
     {
         _port = port;
+        _protocolVersion = protocolVersion;
+        _modVersion = modVersion;
         _getSidecarPath = getSidecarPath;
         _getMainLuaPath = getMainLuaPath;
+        _getSteamDllPath = getSteamDllPath;
         _log = log;
     }
 
@@ -49,7 +62,7 @@ public sealed class LanSyncServer : IDisposable
         _listener = new TcpListener(IPAddress.Any, _port);
         _listener.Start();
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_cts.Token));
-        _log($"[SYNC] LAN-сервер раздачи запущен на порту {_port} (/manifest.json, /files/...)");
+        _log($"[VERIFY] LAN-сервер проверки версий запущен на порту {_port} (только /manifest.json, без передачи файлов)");
     }
 
     public void Stop()
@@ -62,7 +75,7 @@ public sealed class LanSyncServer : IDisposable
         _listener = null;
         _cts?.Dispose();
         _cts = null;
-        _log("[SYNC] LAN-сервер раздачи остановлен.");
+        _log("[VERIFY] LAN-сервер проверки версий остановлен.");
     }
 
     private async Task AcceptLoopAsync(CancellationToken ct)
@@ -91,7 +104,7 @@ public sealed class LanSyncServer : IDisposable
             {
                 client?.Dispose();
                 if (!ct.IsCancellationRequested)
-                    _log($"[SYNC] Ошибка приёма соединения: {ex.Message}");
+                    _log($"[VERIFY] Ошибка приёма соединения: {ex.Message}");
             }
         }
     }
@@ -132,30 +145,7 @@ public sealed class LanSyncServer : IDisposable
                     var manifest = BuildManifest();
                     byte[] body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest));
                     await SendBytesAsync(stream, "200 OK", "application/json; charset=utf-8", body, ct);
-                    _log($"[SYNC] Отправлен manifest.json -> {remote}");
-                }
-                else if (path == "/files/PukeySidecar.Cli.exe")
-                {
-                    string? exePath = _getSidecarPath();
-                    if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
-                    {
-                        await SendStatusAsync(stream, "404 Not Found", "Sidecar exe not found", ct);
-                        return;
-                    }
-                    _log($"[SYNC] Отправка PukeySidecar.Cli.exe -> {remote}...");
-                    await SendFileAsync(stream, exePath, "application/octet-stream", ct);
-                    _log($"[SYNC] PukeySidecar.Cli.exe отправлен -> {remote}");
-                }
-                else if (path == "/files/main.lua")
-                {
-                    string? luaPath = _getMainLuaPath();
-                    if (string.IsNullOrWhiteSpace(luaPath) || !File.Exists(luaPath))
-                    {
-                        await SendStatusAsync(stream, "404 Not Found", "main.lua not found", ct);
-                        return;
-                    }
-                    await SendFileAsync(stream, luaPath, "text/plain; charset=utf-8", ct);
-                    _log($"[SYNC] main.lua отправлен -> {remote}");
+                    _log($"[VERIFY] Отправлен manifest.json (v{_modVersion}, proto={_protocolVersion}) -> {remote}");
                 }
                 else
                 {
@@ -168,30 +158,29 @@ public sealed class LanSyncServer : IDisposable
             }
             catch (Exception ex)
             {
-                _log($"[SYNC] Ошибка обработки запроса: {ex.Message}");
+                _log($"[VERIFY] Ошибка обработки запроса: {ex.Message}");
             }
         }
     }
 
     private SyncManifest BuildManifest()
     {
-        SyncFileInfo? sidecar = null;
-        string? exePath = _getSidecarPath();
-        if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
-        {
-            var fi = new FileInfo(exePath);
-            sidecar = new SyncFileInfo(GameModInstaller.ComputeSha256(exePath), fi.Length);
-        }
+        return new SyncManifest(
+            ProtocolVersion: _protocolVersion,
+            ModVersion: _modVersion,
+            UpdatedUtc: DateTimeOffset.UtcNow.ToString("O"),
+            Sidecar: DescribeFile(_getSidecarPath()),
+            MainLua: DescribeFile(_getMainLuaPath()),
+            SteamDll: DescribeFile(_getSteamDllPath?.Invoke()));
+    }
 
-        SyncFileInfo? lua = null;
-        string? luaPath = _getMainLuaPath();
-        if (!string.IsNullOrWhiteSpace(luaPath) && File.Exists(luaPath))
-        {
-            var fi = new FileInfo(luaPath);
-            lua = new SyncFileInfo(GameModInstaller.ComputeSha256(luaPath), fi.Length);
-        }
+    private static SyncFileInfo? DescribeFile(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return null;
 
-        return new SyncManifest(DateTimeOffset.UtcNow.ToString("O"), sidecar, lua);
+        var fi = new FileInfo(filePath);
+        return new SyncFileInfo(GameModInstaller.ComputeSha256(filePath), fi.Length);
     }
 
     private static async Task SendStatusAsync(NetworkStream stream, string status, string text, CancellationToken ct)
@@ -206,16 +195,6 @@ public sealed class LanSyncServer : IDisposable
         byte[] headerBytes = Encoding.ASCII.GetBytes(headers);
         await stream.WriteAsync(headerBytes, ct);
         await stream.WriteAsync(body, ct);
-        await stream.FlushAsync(ct);
-    }
-
-    private static async Task SendFileAsync(NetworkStream stream, string filePath, string contentType, CancellationToken ct)
-    {
-        using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        string headers = $"HTTP/1.1 200 OK\r\nContent-Type: {contentType}\r\nContent-Length: {fs.Length}\r\nConnection: close\r\n\r\n";
-        byte[] headerBytes = Encoding.ASCII.GetBytes(headers);
-        await stream.WriteAsync(headerBytes, ct);
-        await fs.CopyToAsync(stream, 81920, ct);
         await stream.FlushAsync(ct);
     }
 

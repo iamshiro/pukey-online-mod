@@ -12,8 +12,10 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
 {
     private readonly FileSpoolBridgeAdapter _spool;
     private readonly Dictionary<ChoiceKey, ChoiceKey> _bridgeToHostKey = new();
+    private readonly Dictionary<ChoiceKey, ChoiceKey> _hostToBridgeKey = new();
     private readonly Queue<(ChoiceKey HostKey, PlayerId Actor, int Slot)> _queuedRemoteExecutions = new();
     private BridgeReadyMessage? _activeReady;
+    private BridgeReadyMessage? _lastDispatchedReady;
     private int _localPlayerACalls;
     private int _remoteDispatchedThisTurn;
 
@@ -27,6 +29,9 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
     {
         _spool = spool;
     }
+
+    public int? BusySlotForTurn(int turn) =>
+        _activeReady is not null && _activeReady.Turn == turn ? _activeReady.Busy : null;
 
     public void ExecuteGlassSelection(ChoiceKey key, PlayerId actor, int slot)
     {
@@ -46,7 +51,9 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
             return;
         }
 
-        var readyKey = _activeReady?.Key;
+        var ready = _activeReady;
+        var readyKey = ready?.Key;
+        _lastDispatchedReady = ready;
         _activeReady = null;
         _remoteDispatchedThisTurn++;
         DispatchRemoteToSpool(key, actor, slot, readyKey);
@@ -57,6 +64,7 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
         if (_queuedRemoteExecutions.Count > 0 && _queuedRemoteExecutions.Peek().HostKey.Turn == ready.Turn)
         {
             var pending = _queuedRemoteExecutions.Dequeue();
+            _lastDispatchedReady = ready;
             _activeReady = null;
             _remoteDispatchedThisTurn++;
             DispatchRemoteToSpool(pending.HostKey, pending.Actor, pending.Slot, ready.Key);
@@ -66,9 +74,21 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
         _activeReady = ready;
     }
 
+    public void RestoreReadyAfterNotExecuted()
+    {
+        if (_activeReady is null && _lastDispatchedReady is not null)
+        {
+            _activeReady = _lastDispatchedReady;
+            _lastDispatchedReady = null;
+            if (_remoteDispatchedThisTurn > 0)
+                _remoteDispatchedThisTurn--;
+        }
+    }
+
     public void ResetForNewTurn()
     {
         _activeReady = null;
+        _lastDispatchedReady = null;
         _queuedRemoteExecutions.Clear();
         _remoteDispatchedThisTurn = 0;
     }
@@ -76,10 +96,14 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
     public ChoiceKey ResolveHostKey(ChoiceKey bridgeKey) =>
         _bridgeToHostKey.TryGetValue(bridgeKey, out var hostKey) ? hostKey : bridgeKey;
 
+    public ChoiceKey ResolveBridgeKey(ChoiceKey hostKey) =>
+        _hostToBridgeKey.TryGetValue(hostKey, out var bridgeKey) ? bridgeKey : hostKey;
+
     private void DispatchRemoteToSpool(ChoiceKey hostKey, PlayerId actor, int slot, ChoiceKey? readyKey = null)
     {
         var targetKey = readyKey ?? hostKey;
         _bridgeToHostKey[targetKey] = hostKey;
+        _hostToBridgeKey[hostKey] = targetKey;
         _spool.ExecuteGlassSelection(targetKey, actor, slot);
     }
 }
@@ -211,6 +235,8 @@ public sealed class TwoCopyHostSession : IDisposable
         }
 
         _bridgeProxy = new HostTwoCopyBridgeProxy(Bridge);
+        Bridge.HostToBridgeKeyMapper = _bridgeProxy.ResolveBridgeKey;
+        Bridge.BridgeToHostKeyMapper = _bridgeProxy.ResolveHostKey;
         var state = new MatchState(matchId, turn, initialSeq, glassSecrets);
         Engine = new HostEngine(state, _bridgeProxy)
         {
@@ -687,7 +713,11 @@ public sealed class TwoCopyHostSession : IDisposable
                 var mappedRecord = RemapBridgeKey(record);
                 var outcome = Bridge.ApplyInbound(Engine, mappedRecord);
                 Log($"Copy A {record.Message.Type} -> {outcome.Action} (seq={Engine.State.Seq})");
-                if (outcome.Action == "reconciled_unknown_paused" && Engine.LastMatchPaused is { } pausedMsg)
+                if (outcome.Action == "reconciled_not_executed")
+                {
+                    _bridgeProxy.RestoreReadyAfterNotExecuted();
+                }
+                else if (outcome.Action == "reconciled_unknown_paused" && Engine.LastMatchPaused is { } pausedMsg)
                 {
                     Lobby?.MarkPaused(pausedMsg.Reason);
                     if (Server.IsGuestConnected)
@@ -727,6 +757,26 @@ public sealed class TwoCopyHostSession : IDisposable
 
         if (type == ProtocolConstants.TypeChooseGlass)
         {
+            var parsedChoose = ProtocolJson.ParseChooseGlass(line);
+            if (parsedChoose.IsValid && parsedChoose.Value is { } chooseCmd &&
+                Engine.State.ActiveChoice is { State: ChoiceState.Open, Actor: PlayerId.B } openChoice &&
+                openChoice.Key == new ChoiceKey(chooseCmd.Match, chooseCmd.Turn, chooseCmd.Choice) &&
+                (_queuedLocalPlayerASlots.Contains(chooseCmd.Slot) || _bridgeProxy.BusySlotForTurn(chooseCmd.Turn) == chooseCmd.Slot))
+            {
+                Log($"Guest B ChooseGlass(slot={chooseCmd.Slot}) rejected: slot_taken_by_host (Host A already holds slot {chooseCmd.Slot} on Copy A).");
+                if (EnableSlotLockBroadcast)
+                {
+                    var relockCmd = new BridgeLockSlotCommand(
+                        V: BridgeProtocolConstants.Version,
+                        Type: BridgeProtocolConstants.TypeBridgeLockSlot,
+                        Match: Engine.State.MatchId,
+                        Turn: Engine.State.Turn,
+                        Slot: chooseCmd.Slot);
+                    SendToGuest(BridgeProtocolJson.Serialize(relockCmd));
+                }
+                return;
+            }
+
             var res = Engine.HandleChooseGlass(PlayerId.B, line);
             Log($"Guest B ChooseGlass -> accepted={res.Accepted}, status={res.Status}, reason={res.Reason ?? "-"}");
             if (res.Accepted && EnableSlotLockBroadcast && Engine.State.ActiveChoice?.ReservedSlot is { } lockedSlot)

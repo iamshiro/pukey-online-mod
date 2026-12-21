@@ -50,7 +50,8 @@ public sealed class MainForm : Form
     private bool _isRunning;
 
     // Parsed live statuses
-    private string _modVersion = "0.1.0";
+    private const int ProtocolVersion = 0;
+    private string _modVersion = "0.1.1";
     private string _roomRaw = "Вне комнаты";
     private string _hostStatus = "offline";
     private string _guestStatus = "offline";
@@ -398,6 +399,8 @@ public sealed class MainForm : Form
             if (prev != _config.ShowUe4ssConsole && GameModInstaller.IsValidGameDirectory(_config.GameDirectory))
                 GameModInstaller.ConfigureUe4ssConsole(_config.GameDirectory, _config.ShowUe4ssConsole, AppendLog);
         }
+        if (el.TryGetProperty("verifyLanFiles", out p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            _config.VerifyLanFiles = p.GetBoolean();
         if (el.TryGetProperty("language", out p) && p.GetString() is string lang)
             _config.Language = lang.Equals("en", StringComparison.OrdinalIgnoreCase) ? "en" : "ru";
     }
@@ -413,6 +416,7 @@ public sealed class MainForm : Form
         _config.RelayUrl = "";
         _config.RoomId = "";
         _config.ShowUe4ssConsole = false;
+        _config.VerifyLanFiles = true;
         _config.GameDirectory = GameModInstaller.AutoDetectGameDirectory() ?? "";
         _config.Save();
     }
@@ -486,7 +490,11 @@ public sealed class MainForm : Form
 
         StopAll();
         PushToast("Скачиваю обновление…", "info");
-        bool ok = await GitHubUpdater.DownloadAndApplyLauncherUpdateAsync(dl, AppendLog);
+        bool ok = await GitHubUpdater.DownloadAndApplyLauncherUpdateAsync(
+            dl,
+            AppendLog,
+            expectedAssetName: _latestRelease.AssetName,
+            checksumsUrl: _latestRelease.ChecksumsUrl);
         if (ok)
         {
             Close();
@@ -603,6 +611,14 @@ public sealed class MainForm : Form
             _config.Save();
             PushState();
 
+            if (useSteam && GameModInstaller.IsValidGameDirectory(gameDir) && !GameModInstaller.IsUe4ssInstalled(gameDir))
+            {
+                AppendLog("ОШИБКА: UE4SS не установлен в папке игры (нет dwmapi.dll или ue4ss\\UE4SS.dll). Нажми «Установить UE4SS» на вкладке «Игра» или в «Настройках».");
+                PushToast("Сначала установи UE4SS!", "warn");
+                SetRunningState(false);
+                return;
+            }
+
             if (isHost)
             {
                 string? sourceLua = GameModInstaller.ResolveHostSourceMainLua();
@@ -634,10 +650,13 @@ public sealed class MainForm : Form
                 if (!useRelay && !useSteam)
                 {
                     _syncServer = new LanSyncServer(
-                        syncPort,
+                        port: syncPort,
+                        protocolVersion: ProtocolVersion,
+                        modVersion: _modVersion,
                         getSidecarPath: GameModInstaller.ResolveLocalSidecarExe,
                         getMainLuaPath: GameModInstaller.ResolveHostSourceMainLua,
-                        log: AppendLog);
+                        log: AppendLog,
+                        getSteamDllPath: GameModInstaller.ResolveSteamDllPath);
                     _syncServer.Start();
                 }
 
@@ -686,20 +705,48 @@ public sealed class MainForm : Form
                         return;
                     }
 
-                    bool synced = await LanSyncClient.SyncFromHostAsync(
-                        hostIp,
-                        syncPort,
-                        localGuestExe,
-                        gameDir,
-                        AppendLog,
-                        _opCts.Token);
-
-                    if (!synced && !File.Exists(localGuestExe))
+                    string? localLua = GameModInstaller.ResolveHostSourceMainLua();
+                    if (localLua is not null && GameModInstaller.IsValidGameDirectory(gameDir))
                     {
-                        AppendLog("Остановка: нет локального PukeySidecar.Cli.exe и не удалось синхронизироваться с Host.");
-                        PushToast("Не удалось синхронизироваться с Host", "error");
+                        GameModInstaller.InstallBridgeLuaAndRole(gameDir, localLua, "guest", AppendLog, _config.ShowUe4ssConsole);
+                    }
+
+                    if (!File.Exists(localGuestExe))
+                    {
+                        AppendLog($"ОШИБКА: не найден {localGuestExe}. Скачай актуальный релиз с GitHub Releases.");
+                        PushToast("Не найден PukeySidecar.Cli.exe", "error");
                         SetRunningState(false);
                         return;
+                    }
+
+                    if (_config.VerifyLanFiles)
+                    {
+                        var verify = await LanSyncClient.VerifyWithHostAsync(
+                            hostIp,
+                            syncPort,
+                            ProtocolVersion,
+                            _modVersion,
+                            localGuestExe,
+                            localLua,
+                            AppendLog,
+                            _opCts.Token);
+
+                        if (verify.Reachable && !verify.Compatible)
+                        {
+                            PushToast("Версия или файлы не совпадают с Host — обнови мод из GitHub Releases", "error");
+                            SetRunningState(false);
+                            _ = CheckGitHubUpdateAsync(silent: false);
+                            return;
+                        }
+
+                        if (!verify.Reachable)
+                        {
+                            AppendLog("[VERIFY] Продолжаем подключение напрямую к игровому порту (офлайн/закрыт порт проверки). Совместимость версий проверит RoomLobby.");
+                        }
+                    }
+                    else
+                    {
+                        AppendLog("[VERIFY] Предварительная проверка файлов LAN отключена в настройках (verifyLanFiles=false).");
                     }
 
                     string reconnectFlags = !string.IsNullOrWhiteSpace(reconnectMatch) && reconnectSeq.HasValue
