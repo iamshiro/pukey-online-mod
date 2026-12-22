@@ -24,7 +24,7 @@ public sealed class TcpJsonlHostServer : IHostPeerTransport
     private bool _disposed;
 
     internal string? LobbyCode { get; set; }
-    internal void DropGuest() { lock (_writeLock) _client?.Dispose(); }
+    public void DropGuest() { lock (_writeLock) _client?.Dispose(); }
 
     public int BoundPort => ((IPEndPoint)_listener.LocalEndpoint).Port;
     public bool IsGuestConnected => _client is { Connected: true };
@@ -179,16 +179,17 @@ public sealed class TcpJsonlGuestClient : IGuestPeerTransport
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    private readonly TcpClient _client = new();
-    private readonly CancellationTokenSource _cts = new();
+    private TcpClient? _client;
+    private CancellationTokenSource? _readCts;
     private readonly ConcurrentQueue<string> _inboundLines = new();
     private readonly object _writeLock = new();
     private StreamWriter? _writer;
     private Task? _readLoop;
     private string _endpointDescription = "TCP (disconnected)";
+    private volatile bool _connected;
     private bool _disposed;
 
-    public bool IsConnected => _client.Connected;
+    public bool IsConnected => _connected && _client is { Connected: true };
     public string TransportDescription => _endpointDescription;
 
     public event Action<string>? OnLineReceived;
@@ -196,15 +197,63 @@ public sealed class TcpJsonlGuestClient : IGuestPeerTransport
 
     public void Connect(string host, int port)
     {
-        _client.NoDelay = true;
-        _client.Connect(host, port);
-        _endpointDescription = $"TCP {host}:{port}";
-        _writer = new StreamWriter(_client.GetStream(), Utf8NoBom, bufferSize: 4096, leaveOpen: true)
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        CloseCurrentConnection();
+
+        var client = new TcpClient { NoDelay = true };
+        try
         {
-            NewLine = "\n",
-            AutoFlush = true,
-        };
-        _readLoop = Task.Run(() => ReadLoopAsync(_cts.Token));
+            client.Connect(host, port);
+            var writer = new StreamWriter(client.GetStream(), Utf8NoBom, bufferSize: 4096, leaveOpen: true)
+            {
+                NewLine = "\n",
+                AutoFlush = true,
+            };
+            var readCts = new CancellationTokenSource();
+
+            lock (_writeLock)
+            {
+                _client = client;
+                _writer = writer;
+                _readCts = readCts;
+                _connected = true;
+                _endpointDescription = $"TCP {host}:{port}";
+            }
+
+            _readLoop = Task.Run(() => ReadLoopAsync(client, readCts.Token));
+        }
+        catch
+        {
+            try { client.Dispose(); } catch { /* ignore */ }
+            throw;
+        }
+    }
+
+    private void CloseCurrentConnection()
+    {
+        CancellationTokenSource? oldCts;
+        Task? oldLoop;
+
+        lock (_writeLock)
+        {
+            oldCts = _readCts;
+            oldLoop = _readLoop;
+            _readCts = null;
+            _readLoop = null;
+            try { oldCts?.Cancel(); } catch { /* ignore */ }
+            try { _writer?.Dispose(); } catch { /* ignore */ }
+            try { _client?.Dispose(); } catch { /* ignore */ }
+            _writer = null;
+            _client = null;
+            _connected = false;
+        }
+
+        if (oldLoop is not null)
+        {
+            try { oldLoop.Wait(TimeSpan.FromMilliseconds(500)); } catch { /* ignore */ }
+        }
+        try { oldCts?.Dispose(); } catch { /* ignore */ }
     }
 
     public bool TryDequeueLine(out string line) => _inboundLines.TryDequeue(out line!);
@@ -213,7 +262,7 @@ public sealed class TcpJsonlGuestClient : IGuestPeerTransport
     {
         lock (_writeLock)
         {
-            if (_writer is null || !_client.Connected)
+            if (_writer is null || _client is null || !_client.Connected)
                 return false;
 
             try
@@ -224,20 +273,22 @@ public sealed class TcpJsonlGuestClient : IGuestPeerTransport
             }
             catch (IOException)
             {
+                _connected = false;
                 return false;
             }
             catch (ObjectDisposedException)
             {
+                _connected = false;
                 return false;
             }
         }
     }
 
-    private async Task ReadLoopAsync(CancellationToken ct)
+    private async Task ReadLoopAsync(TcpClient client, CancellationToken ct)
     {
         try
         {
-            using var reader = new StreamReader(_client.GetStream(), Utf8NoBom, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+            using var reader = new StreamReader(client.GetStream(), Utf8NoBom, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
             while (!ct.IsCancellationRequested)
             {
                 string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
@@ -254,11 +305,11 @@ public sealed class TcpJsonlGuestClient : IGuestPeerTransport
         }
         catch (OperationCanceledException)
         {
-            // Normal shutdown.
+            // Normal shutdown or reconnect.
         }
         catch (ObjectDisposedException)
         {
-            // Normal shutdown.
+            // Normal shutdown or reconnect.
         }
         catch (IOException)
         {
@@ -266,7 +317,17 @@ public sealed class TcpJsonlGuestClient : IGuestPeerTransport
         }
         finally
         {
-            OnDisconnected?.Invoke();
+            lock (_writeLock)
+            {
+                if (ReferenceEquals(_client, client))
+                {
+                    _connected = false;
+                }
+            }
+            if (!ct.IsCancellationRequested)
+            {
+                OnDisconnected?.Invoke();
+            }
         }
     }
 
@@ -276,14 +337,6 @@ public sealed class TcpJsonlGuestClient : IGuestPeerTransport
             return;
         _disposed = true;
 
-        _cts.Cancel();
-        lock (_writeLock)
-        {
-            try { _writer?.Dispose(); } catch { /* ignore */ }
-            try { _client.Dispose(); } catch { /* ignore */ }
-            _writer = null;
-        }
-        try { _readLoop?.Wait(TimeSpan.FromMilliseconds(500)); } catch { /* ignore */ }
-        _cts.Dispose();
+        CloseCurrentConnection();
     }
 }

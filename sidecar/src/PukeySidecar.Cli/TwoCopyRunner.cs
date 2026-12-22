@@ -538,7 +538,21 @@ public static class TwoCopyRunner
                     int rSeq = parts.Length >= 3 && int.TryParse(parts[2], out int parsedSeqArg) && parsedSeqArg >= 0
                         ? parsedSeqArg
                         : session.LastSeq;
-                    session.SendReconnectRequest(rMatch, rSeq);
+                    try
+                    {
+                        if (!useSteam && !useRelay && !session.Client.IsConnected)
+                        {
+                            session.ConnectForReconnect(host, port, rMatch, rSeq);
+                        }
+                        else
+                        {
+                            session.SendReconnectRequest(rMatch, rSeq);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine($"[GUEST] Reconnect failed: {ex.Message}");
+                    }
                     continue;
                 }
                 if (session.Lobby is { } room)

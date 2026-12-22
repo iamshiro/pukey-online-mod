@@ -941,6 +941,8 @@ local function disable_bridge(reason)
     last_bust_emitted_key = nil
     last_drink_turn = nil
     drink_calls_in_turn = 0
+    executed_history = {}
+    not_executed_history = {}
     pending_sync_board = nil
     pending_sync_board_applied = false
     pending_sync_status = nil

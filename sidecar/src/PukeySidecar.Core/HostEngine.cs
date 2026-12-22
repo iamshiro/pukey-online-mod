@@ -35,6 +35,39 @@ public sealed class HostEngine
         _bridge = bridge;
     }
 
+    public string ResetForRematch(
+        string? newMatchId = null,
+        int initialTurn = 0,
+        int? alcoholMaxA = null,
+        int? alcoholMaxB = null)
+    {
+        string nextMatchId = string.IsNullOrWhiteSpace(newMatchId)
+            ? ComputeNextMatchId(State.MatchId)
+            : newMatchId;
+        int maxA = alcoholMaxA ?? State.Players[PlayerId.A].AlcoholMax;
+        int maxB = alcoholMaxB ?? State.Players[PlayerId.B].AlcoholMax;
+
+        State.ResetForRematch(nextMatchId, initialTurn, maxA, maxB);
+        EmittedMatchEnded = null;
+        LastMatchPaused = null;
+        _nextChoiceNumber = 1;
+        return nextMatchId;
+    }
+
+    public static string ComputeNextMatchId(string currentMatchId)
+    {
+        if (!string.IsNullOrWhiteSpace(currentMatchId) &&
+            currentMatchId.Length >= 2 &&
+            (currentMatchId[0] == 'm' || currentMatchId[0] == 'M') &&
+            int.TryParse(currentMatchId.AsSpan(1), out int n) &&
+            n >= 0)
+        {
+            return $"{currentMatchId[0]}{n + 1}";
+        }
+
+        return string.IsNullOrWhiteSpace(currentMatchId) ? "m2" : $"{currentMatchId}_2";
+    }
+
     public ChoiceRequestedMessage OpenChoice(string choiceId, PlayerId actor, int[] slots)
     {
         if (State.IsMatchEnded)

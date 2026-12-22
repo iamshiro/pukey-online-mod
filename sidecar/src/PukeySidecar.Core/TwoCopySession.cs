@@ -18,6 +18,7 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
     private BridgeReadyMessage? _lastDispatchedReady;
     private int _localPlayerACalls;
     private int _remoteDispatchedThisTurn;
+    private int _extraBridgeKeySeq;
 
     public int CallCount => _spool.CallCount + Volatile.Read(ref _localPlayerACalls);
     public int RemoteBridgeCallCount => _spool.CallCount;
@@ -93,6 +94,14 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
         _remoteDispatchedThisTurn = 0;
     }
 
+    public void ResetForNewMatch()
+    {
+        ResetForNewTurn();
+        _bridgeToHostKey.Clear();
+        _hostToBridgeKey.Clear();
+        _extraBridgeKeySeq = 0;
+    }
+
     public ChoiceKey ResolveHostKey(ChoiceKey bridgeKey) =>
         _bridgeToHostKey.TryGetValue(bridgeKey, out var hostKey) ? hostKey : bridgeKey;
 
@@ -101,7 +110,19 @@ internal sealed class HostTwoCopyBridgeProxy : IBridgeAdapter
 
     private void DispatchRemoteToSpool(ChoiceKey hostKey, PlayerId actor, int slot, ChoiceKey? readyKey = null)
     {
-        var targetKey = readyKey ?? hostKey;
+        ChoiceKey targetKey;
+        if (readyKey is not null)
+        {
+            targetKey = readyKey;
+        }
+        else
+        {
+            targetKey = hostKey;
+            while (_bridgeToHostKey.ContainsKey(targetKey))
+            {
+                targetKey = new ChoiceKey(hostKey.Match, hostKey.Turn, $"{hostKey.Choice}_extra{++_extraBridgeKeySeq}");
+            }
+        }
         _bridgeToHostKey[targetKey] = hostKey;
         _hostToBridgeKey[hostKey] = targetKey;
         _spool.ExecuteGlassSelection(targetKey, actor, slot);
@@ -614,6 +635,11 @@ public sealed class TwoCopyHostSession : IDisposable
             case BridgePlayerSelectedMessage playerSelected:
                 Bridge.ApplyInbound(Engine, record);
                 Log($"Copy A BridgePlayerSelected slot={playerSelected.Slot} glass={playerSelected.Glass}");
+                if (Engine.State.IsMatchEnded)
+                {
+                    Log($"Ignoring Copy A BridgePlayerSelected(slot={playerSelected.Slot}): match already ended ({Engine.State.Outcome}).");
+                    break;
+                }
                 if (Engine.State.ActiveChoice is { State: ChoiceState.Open, Actor: PlayerId.A })
                 {
                     SubmitLocalPlayerASelection(playerSelected.Slot);
@@ -639,16 +665,19 @@ public sealed class TwoCopyHostSession : IDisposable
             case BridgePlayerCheckedMessage playerChecked:
                 Bridge.ApplyInbound(Engine, record);
                 Log($"Copy A BridgePlayerChecked slot={playerChecked.Slot} glass={playerChecked.Glass}");
+                if (Engine.State.IsMatchEnded) break;
                 SubmitLocalPlayerACheck(playerChecked.Slot);
                 break;
 
             case BridgePlayerUsedTwoHandsMessage:
                 Log("Copy A BridgePlayerUsedTwoHands");
+                if (Engine.State.IsMatchEnded) break;
                 SubmitLocalPlayerAUseTwoHands();
                 break;
 
             case BridgePerkAppliedMessage perkApplied:
                 Log($"Copy A BridgePerkApplied perk={perkApplied.Perk} delta={perkApplied.AlcoholMaxDelta} newMax={perkApplied.NewAlcoholMax}");
+                if (Engine.State.IsMatchEnded) break;
                 if (string.Equals(perkApplied.Perk, PlayerState.DemonLiverPerkId, StringComparison.Ordinal))
                 {
                     SubmitLocalPlayerAUseDemonLiver(level: 1, alcoholMaxDelta: perkApplied.AlcoholMaxDelta);
@@ -990,10 +1019,44 @@ public sealed class TwoCopyHostSession : IDisposable
         Log($"Turn resolution comparison: {LastComparison.Summary}");
     }
 
+    public bool AutoStartRematchOnTurnZero { get; set; } = true;
+
+    public string StartRematch(string? newMatchId = null, int initialTurn = 0, PlayerId firstActor = PlayerId.B)
+    {
+        string nextMatchId = Engine.ResetForRematch(newMatchId, initialTurn);
+        _bridgeProxy.ResetForNewMatch();
+        _queuedLocalPlayerASlots.Clear();
+        LastHostTurnResolved = null;
+        LastGuestTurnResolved = null;
+        LastComparison = null;
+        _lastSyncStatusForGuest = null;
+        _syncStatusSentToCurrentGuest = false;
+
+        var startedJson = JsonSerializer.Serialize(new
+        {
+            v = ProtocolConstants.Version,
+            type = "MatchStarted",
+            roomCode = Lobby?.RoomCode ?? string.Empty,
+            match = nextMatchId,
+            modVersion = Lobby?.ModVersion ?? RoomLobby.CurrentMod,
+        });
+        SendToGuest(startedJson);
+
+        var opened = Engine.OpenNextActorChoice(firstActor);
+        FlushOutboxToGuest();
+        Log($"Started rematch match={nextMatchId} turn={initialTurn}: opened {opened.Choice} for {opened.Actor} slots=[{string.Join(",", opened.Slots)}]");
+        return nextMatchId;
+    }
+
     private void MaybeAdvanceToNewTurn(int boardTurn, bool forceReset = false)
     {
         if (Engine.State.IsMatchEnded)
         {
+            if (AutoStartRematchOnTurnZero && boardTurn == 0)
+            {
+                StartRematch(initialTurn: 0);
+                return;
+            }
             Log($"Ignoring board advance to turn {boardTurn}: match already ended ({Engine.State.Outcome}, finalSeq={Engine.State.FinalSeq}).");
             return;
         }
@@ -1077,6 +1140,8 @@ public sealed class TwoCopyGuestSession : IDisposable
     private readonly Queue<(ChoiceKey Key, int Slot)> _queuedRemoteExecutes = new();
     private readonly Queue<int> _queuedLocalPlayerBSlots = new();
     private readonly HashSet<ChoiceKey> _sentChoiceKeysForB = new();
+    private readonly HashSet<ChoiceKey> _dispatchedBridgeKeys = new();
+    private int _extraBridgeKeySeq;
     private int _remoteDispatchedTurn = -1;
     private int _remoteDispatchedInTurn;
     private bool _leaving;
@@ -1480,6 +1545,10 @@ public sealed class TwoCopyGuestSession : IDisposable
                 var parsed = ProtocolJson.ParseChoiceRequested(line);
                 if (parsed.IsValid && parsed.Value is not null)
                 {
+                    if (LastMatchId is not null && !string.Equals(LastMatchId, parsed.Value.Match, StringComparison.Ordinal))
+                    {
+                        ResetForNewMatch(parsed.Value.Match);
+                    }
                     LastMatchId = parsed.Value.Match;
                     ReceivedChoiceRequested.Add(parsed.Value);
                     LastChoiceRequested = parsed.Value;
@@ -1495,6 +1564,28 @@ public sealed class TwoCopyGuestSession : IDisposable
                         }
                     }
                     Log($"Received ChoiceRequested choice={parsed.Value.Choice} actor={parsed.Value.Actor} slots=[{string.Join(",", parsed.Value.Slots)}]");
+                }
+                break;
+            }
+
+            case "MatchStarted":
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    if (doc.RootElement.TryGetProperty("match", out var matchProp) && matchProp.ValueKind == JsonValueKind.String)
+                    {
+                        string newMatch = matchProp.GetString() ?? string.Empty;
+                        if (!string.IsNullOrWhiteSpace(newMatch) &&
+                            (ReceivedMatchEnded is not null || (LastMatchId is not null && !string.Equals(LastMatchId, newMatch, StringComparison.Ordinal))))
+                        {
+                            ResetForNewMatch(newMatch);
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Ignore malformed MatchStarted.
                 }
                 break;
             }
@@ -1808,10 +1899,47 @@ public sealed class TwoCopyGuestSession : IDisposable
         }
     }
 
+    private void ResetForNewMatch(string newMatchId)
+    {
+        LastMatchId = newMatchId;
+        LastSeq = 0;
+        LastPhase = "SelectGlass";
+        LastOutcome = null;
+        ReceivedMatchEnded = null;
+        LastChoiceRequested = null;
+        LastChoiceRequestedForB = null;
+        LastTurnResolved = null;
+        PendingBridgeReady = null;
+        IsPaused = false;
+        PauseReason = null;
+        CanExitFromPause = false;
+        _queuedRemoteExecutes.Clear();
+        _queuedLocalPlayerBSlots.Clear();
+        _sentChoiceKeysForB.Clear();
+        _dispatchedBridgeKeys.Clear();
+        _extraBridgeKeySeq = 0;
+        _remoteDispatchedTurn = -1;
+        _remoteDispatchedInTurn = 0;
+        Log($"Reset guest state for rematch match={newMatchId}.");
+    }
+
     private void DispatchRemoteAOnCopyB(ChoiceKey hostKey, int slot)
     {
-        var targetKey = PendingBridgeReady?.Key ?? hostKey;
-        PendingBridgeReady = null;
+        ChoiceKey targetKey;
+        if (PendingBridgeReady is not null)
+        {
+            targetKey = PendingBridgeReady.Key;
+            PendingBridgeReady = null;
+        }
+        else
+        {
+            targetKey = hostKey;
+            while (_dispatchedBridgeKeys.Contains(targetKey))
+            {
+                targetKey = new ChoiceKey(hostKey.Match, hostKey.Turn, $"{hostKey.Choice}_extra{++_extraBridgeKeySeq}");
+            }
+        }
+        _dispatchedBridgeKeys.Add(targetKey);
         Bridge.ExecuteGlassSelection(targetKey, PlayerId.A, slot);
         Log($"Dispatched BridgeExecute(choice={targetKey.Choice}, slot={slot}) to Copy B bridge.");
     }

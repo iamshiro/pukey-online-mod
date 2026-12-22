@@ -51,7 +51,7 @@ public sealed class MainForm : Form
 
     // Parsed live statuses
     private const int ProtocolVersion = 0;
-    private string _modVersion = "0.1.2";
+    private string _modVersion = "0.1.3";
     private string _roomRaw = "Вне комнаты";
     private string _hostStatus = "offline";
     private string _guestStatus = "offline";

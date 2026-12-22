@@ -194,7 +194,7 @@ public sealed record TurnBoundarySnapshot(
 
 public sealed class MatchState
 {
-    public string MatchId { get; }
+    public string MatchId { get; internal set; }
     public int Turn { get; set; }
     public int Seq { get; set; }
     public string Phase { get; set; } = "SelectGlass";
@@ -272,5 +272,57 @@ public sealed class MatchState
         {
             Board[i].PublicId = $"g_v{BoardVersion}_s{Board[i].Slot}";
         }
+    }
+
+    public void ResetForRematch(string newMatchId, int initialTurn = 0, int alcoholMaxA = 100, int alcoholMaxB = 100)
+    {
+        if (string.IsNullOrWhiteSpace(newMatchId))
+            throw new ArgumentException("Match id must be non-empty.", nameof(newMatchId));
+
+        MatchId = newMatchId;
+        Turn = initialTurn;
+        Seq = 0;
+        Phase = "SelectGlass";
+        PhaseBeforePause = null;
+        IsPaused = false;
+        PauseReason = null;
+        CanExitFromPause = false;
+        Outcome = null;
+        MatchEndReason = null;
+        FinalSeq = null;
+        BoardVersion = 1;
+        ActiveChoice = null;
+        ChoiceHistory.Clear();
+        TurnBoundarySnapshots.Clear();
+
+        GlobalRule.ActiveRuleId = null;
+        GlobalRule.TaxAlcohol = 0;
+        GlobalRule.RequiredAlcoholAddition = 0;
+        GlobalRule.ResetTurnTriggers();
+
+        ResetPlayerForRematch(Players[PlayerId.A], alcoholMaxA);
+        ResetPlayerForRematch(Players[PlayerId.B], alcoholMaxB);
+
+        for (int i = 0; i < Board.Length; i++)
+        {
+            Board[i].SelectedBy = null;
+            Board[i].IsPubliclyRevealed = false;
+        }
+        RegeneratePublicGlassIds();
+    }
+
+    private static void ResetPlayerForRematch(PlayerState player, int alcoholMax)
+    {
+        player.Hand.Clear();
+        player.PersonalKnownGlasses.Clear();
+        player.PersonalCheckCharges = 1;
+        player.TwoHandsCharges = 1;
+        player.TwoHandsExtraChoices = 0;
+        player.DemonLiverCharges = 1;
+        player.DemonLiverLevel = 0;
+        player.DemonLiverAlcoholMaxBonus = 0;
+        player.AlcoholCurrent = 0;
+        player.AlcoholMax = alcoholMax;
+        player.IsBusted = false;
     }
 }
