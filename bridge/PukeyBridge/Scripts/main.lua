@@ -939,6 +939,8 @@ local function disable_bridge(reason)
     last_player_selected_key = nil
     last_player_checked_key = nil
     last_bust_emitted_key = nil
+    last_drink_turn = nil
+    drink_calls_in_turn = 0
     pending_sync_board = nil
     pending_sync_board_applied = false
     pending_sync_status = nil
@@ -1395,8 +1397,8 @@ ExecuteInGameThread(function()
 
                 log("Drink#" .. tostring(drink_calls_in_turn) .. " turn=" .. tostring(turn_val) .. " Player=" .. tostring(p_alc) .. "/" .. tostring(p_max) .. " Bartender=" .. tostring(b_alc) .. "/" .. tostring(b_max))
 
-                -- Emit once both drinkers have drunk (or immediately on bust); also re-emits on 3rd drink (Two Hands).
-                if drink_calls_in_turn >= 2 or p_bust or b_bust then
+                -- A bust on the first Drink can still become a draw. Explicit Bust states publish separately.
+                if drink_calls_in_turn >= 2 then
                     check_ability_active = 0
                     skill_select_glass_active = 0
                     unlock_all_slots()
