@@ -1,89 +1,89 @@
-<table>
+﻿<table>
 <tr>
 <td width="285" valign="top">
-<img src="sidecar/src/PukeyLauncher/wwwroot/assets/bar-table.jpg" alt="Fam at the bar counter" width="275" />
+<img src="sidecar/src/PukeyLauncher/wwwroot/assets/bar-table.jpg" alt="Фамм за барной стойкой" width="275" />
 </td>
 <td valign="top">
 
 # PUKEY ONLINE
 
-**English** · [Русский](README.ru.md)
+**Русский** · [English](README.en.md)
 
-**1v1 Mirror PvP multiplayer mod for *Drunken Goddess Reflux*.**
+**Зеркальный PvP 1v1 онлайн-мод для *Drunken Goddess Reflux*.**
 
-Both players run their own copy of the game from the normal Player seat — **Fam across the counter mirrors your friend's choices, tricks, and perks in real time.**
+Оба сидят в своей копии игры за себя — **Фамм напротив за стойкой в реальном времени повторяет выбор стаканов, трюки и перки твоего друга.**
 
-<p><a href="https://github.com/iamshiro/pukey-online-mod/releases/latest"><img src="https://img.shields.io/github/v/release/iamshiro/pukey-online-mod?style=flat-square&color=ea4585&label=version" alt="Version" /></a> <a href="https://github.com/iamshiro/pukey-online-mod/releases"><img src="https://img.shields.io/github/downloads/iamshiro/pukey-online-mod/total?style=flat-square&color=25b36d&label=downloads" alt="Downloads" /></a> <a href="#play-in-60-seconds"><img src="https://img.shields.io/badge/net-Steam%20P2P%20%7C%20LAN-66c0f4?style=flat-square" alt="Transport" /></a> <a href="#launcher-gui"><img src="https://img.shields.io/badge/Windows-x64%20%7C%20UE4SS-2e2436?style=flat-square" alt="Platform" /></a></p>
+<p><a href="https://github.com/iamshiro/pukey-online-mod/releases/latest"><img src="https://img.shields.io/github/v/release/iamshiro/pukey-online-mod?style=flat-square&color=ea4585&label=version" alt="Версия" /></a> <a href="https://github.com/iamshiro/pukey-online-mod/releases"><img src="https://img.shields.io/github/downloads/iamshiro/pukey-online-mod/total?style=flat-square&color=25b36d&label=downloads" alt="Загрузки" /></a> <a href="#как-сыграть-за-60-секунд"><img src="https://img.shields.io/badge/net-Steam%20P2P%20%7C%20LAN-66c0f4?style=flat-square" alt="Сеть" /></a> <a href="#gui-лаунчер"><img src="https://img.shields.io/badge/Windows-x64%20%7C%20UE4SS-2e2436?style=flat-square" alt="Платформа" /></a></p>
 
-- **1-Click Setup:** Auto-detects the game, installs UE4SS, and patches 5 incompatible UE 5.8 hooks.
-- **Zero Port Forwarding:** Native Steam Lobby, Overlay Invite, and Valve SDR P2P — plus Direct LAN TCP.
-- **Built-in Updater & Safety:** GitHub release checks with SHA-256 verification and `EN / RU` UI toggle.
+- **Установка в 1 клик:** сам находит игру, ставит UE4SS и отключает 5 несовместимых хуков UE 5.8.
+- **Без проброса портов:** нативное Steam-лобби, инвайт через Steam Overlay и Valve SDR — плюс прямой LAN TCP.
+- **Обновления и защита:** проверка релизов с GitHub по SHA-256 и переключатель интерфейса `RU / EN`.
 
-👉 [**Download Latest Release**](https://github.com/iamshiro/pukey-online-mod/releases/latest) · [**Issues & Bug Reports**](https://github.com/iamshiro/pukey-online-mod/issues) · [**Release CI**](.github/workflows/release.yml)
+👉 [**Скачать последний релиз**](https://github.com/iamshiro/pukey-online-mod/releases/latest) · [**Сообщить о баге**](https://github.com/iamshiro/pukey-online-mod/issues) · [**Сборка релизов**](.github/workflows/release.yml)
 
 </td>
 </tr>
 </table>
 
-## Launcher GUI
+## GUI-лаунчер
 
-Everything lives in a single window (`PUKEY Online.exe`) — no manual config editing.
+Всё управление в одном окне (`PUKEY Online.exe`) — без ручной возни с конфигами.
 
-| Table & Lobby | 1-Click UE4SS & Mod Installer |
+| Стол и лобби | Установка UE4SS и мода в 1 клик |
 | :---: | :---: |
-| ![PUKEY Online Launcher — Table tab](docs/assets/gui-table-en.png) | ![PUKEY Online Launcher — Installer tab](docs/assets/gui-installer-en.png) |
+| ![Лаунчер PUKEY Online — вкладка «Стол»](docs/assets/gui-table-ru.png) | ![Лаунчер PUKEY Online — вкладка «Установщик»](docs/assets/gui-installer-ru.png) |
 
-- **Table** — Ready Counter shot gauges, Host/Guest seats, automatic Steam avatars & nicknames, invite controls, and disconnect pause banner.
-- **Installer** — 4-step check (Game Folder, UE4SS Runtime, UE 5.8 Patch, `PukeyBridge` + `pukey_steam.dll`) with 1-click install and GitHub SHA-256 updates.
-- **Settings** — `Steam / LAN TCP` switch, match & verify ports (`7777` / `7778`), room code generator, Windows Firewall button, and UE4SS debug console toggle.
-- **Console** — Live Sidecar logs and manual commands (`status`, `ready`, `invite`, `leave`).
+- **Стол** — стойка готовности (шоты-индикаторы), выбор Host/Guest, автоподгрузка Steam-аватаров и ников, кнопка инвайта и баннер паузы при разрыве.
+- **Установщик** — проверка из 4 шагов (папка игры, UE4SS Runtime, патч UE 5.8, `PukeyBridge` + `pukey_steam.dll`), установка в 1 клик и обновления с проверкой SHA-256.
+- **Настройки** — переключение `Steam / LAN TCP`, порты матча и проверки (`7777` / `7778`), генератор кода комнаты, кнопка Windows Firewall и дебаг-консоль UE4SS.
+- **Консоль** — живые логи Sidecar и ручные команды (`status`, `ready`, `invite`, `leave`).
 
-## Play in 60 Seconds
+## Как сыграть за 60 секунд
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-### Steam P2P *(Recommended)*
-1. Download and unzip the [latest release](https://github.com/iamshiro/pukey-online-mod/releases/latest), then run `PUKEY Online.exe`.
-2. Open **Installer** → click **Install UE4SS & Mod in 1 Click**.
-3. **Host:** click **Open Table (Host)** → **Game** → **Invite** (or press `F5` in-game).  
-   **Guest:** accept the Steam invite → both click **Ready**.
+### Через Steam *(рекомендуется)*
+1. Скачай и распакуй [последний релиз](https://github.com/iamshiro/pukey-online-mod/releases/latest), запусти `PUKEY Online.exe`.
+2. Открой вкладку **«Установщик»** → нажми **«Установить UE4SS и мод в 1 клик»**.
+3. **Host:** нажми **«Открыть стол (Host)»** → **«Игра»** → **«Инвайт»** (или `F5` в игре).  
+   **Guest:** прими приглашение в Steam → оба жмите **«Готов»**.
 
 </td>
 <td width="50%" valign="top">
 
-### LAN / Direct TCP
-1. Switch transport to **LAN** in the top bar (or **Settings**).
-2. **Host:** click **Open Table**, copy your IP & Room Code (click **Firewall** if Windows blocks ports `7777`/`7778`).
-3. **Guest:** pick **Guest**, enter Host IP + Room Code, connect, and click **Ready**.
+### По локальной сети (LAN)
+1. Переключи режим в шапке лаунчера (или в **«Настройках»**) на **LAN**.
+2. **Host:** нажми **«Открыть стол»**, скопируй IP и код комнаты (нажми **Firewall**, если Windows блокирует порты `7777`/`7778`).
+3. **Guest:** выбери **Guest**, введи IP хоста + код комнаты, подключись и нажми **«Готов»**.
 
 </td>
 </tr>
 </table>
 
-## What's Synced
+## Что синхронизируется
 
 <table>
 <tr>
 <td valign="top">
 
-- **Shared Board (`0 / 1 / 2`):** Same left-to-right glass order, drink contents, and multipliers (`MultiplyAlcohol` / Demon's Blessing) on both screens.
-- **Private Tricks & Perks:** Secret **Check** (owner sees the drink, opponent only sees the action — zero leaks), **Two Hands**, **Demon Liver**, **Cooling**, Global Rules, and **Hard Mode** limit parity.
-- **Disconnect Recovery & Rematch:** Drops freeze the table safely and resume from the last confirmed `seq` without duplicate turns; clean reset between matches.
-- **Audio & Localization:** Works with original audio and fan dubs; full `EN / RU` launcher interface.
+- **Общий стол (`0 / 1 / 2`):** одинаковый порядок стаканов слева направо, состав напитков и множители (`MultiplyAlcohol` / «Благословение демона») на обоих экранах.
+- **Трюки и перки:** личная **«Проверка»** (владелец видит напиток, соперник — только факт без спойлера), **«Две руки»**, **«Печень демона»**, **«Охлаждение»**, общие правила и уравнивание лимитов в **Hard Mode**.
+- **Восстановление и реванш:** при разрыве стол безопасно встаёт на паузу и возвращается с последнего `seq` без дублей хода; чистый сброс между партиями.
+- **Озвучка и язык:** работает с оригиналом и русским дубляжом; интерфейс лаунчера на `RU / EN`.
 
-### In-Game Hotkeys
+### Горячие клавиши в игре
 
-| Key | Action |
+| Клавиша | Действие |
 | :---: | --- |
-| `F5` | Create Steam Lobby & open Steam Overlay **Invite Friends** |
-| `F6` | Manually enable bridge *(auto-enables on match start)* |
-| `F8` | Disable bridge & immediately restore vanilla AI |
+| `F5` | Создать Steam-лобби и открыть Steam Overlay **«Пригласить друзей»** |
+| `F6` | Включить мост вручную *(обычно включается сам при старте матча)* |
+| `F8` | Отключить мост и мгновенно вернуть штатный ИИ барменши |
 
 </td>
 <td width="225" valign="top">
-<img src="sidecar/src/PukeyLauncher/wwwroot/assets/bar-install.jpg" alt="Fam pouring a pink shot" width="215" />
+<img src="sidecar/src/PukeyLauncher/wwwroot/assets/bar-install.jpg" alt="Фамм предлагает розовый шот" width="215" />
 </td>
 </tr>
 </table>
@@ -91,35 +91,35 @@ Everything lives in a single window (`PUKEY Online.exe`) — no manual config ed
 ---
 
 <details>
-<summary><b>For Developers — Architecture & Build From Source</b></summary>
+<summary><b>Для разработчиков — архитектура и сборка из исходников</b></summary>
 
-### Architecture
+### Архитектура
 
-`UE4SS PukeyBridge (Lua)` ↔ `Atomic JSON IPC Spool` ↔ `PukeySidecar (.NET 8)` ↔ `pukey_steam.dll (Valve SDR) / LAN TCP`
+`UE4SS PukeyBridge (Lua)` ↔ `Файловый JSON IPC` ↔ `PukeySidecar (.NET 8)` ↔ `pukey_steam.dll (Valve SDR) / LAN TCP`
 
 ```text
 bridge/
-  PukeyBridge/           # UE4SS Lua mod: game hooks, IPC spool, board & status sync
-  PukeySteam/            # Native x64 C++ DLL (steam_api64.dll v164: Lobby, Overlay, Valve SDR)
-  diagnostics/           # Trace scripts & log collector (collect_logs.bat)
+  PukeyBridge/           # UE4SS Lua-мост: хуки игры, IPC-спул, синхронизация доски и статов
+  PukeySteam/            # Нативная x64 C++ DLL (steam_api64.dll v164: Lobby, Overlay, Valve SDR)
+  diagnostics/           # Скрипты трассировки и сборщик логов (collect_logs.bat)
 sidecar/
-  src/PukeyLauncher/     # WinForms + WebView2 GUI, 1-click UE4SS installer, GitHubUpdater
-  src/PukeySidecar.Core/ # Authoritative HostEngine, v0 protocol, T07 projections, transports
-  src/PukeySidecar.Cli/  # CLI runner (--host, --guest, --steam, --live-bridge)
-  src/PukeyRelay/        # Optional blind WebSocket relay for CLI/dev testing
-  tests/                 # xUnit suites (turn model, lobby, reconnect, launcher, SHA-256)
+  src/PukeyLauncher/     # WinForms + WebView2 GUI, автоустановщик UE4SS, GitHubUpdater
+  src/PukeySidecar.Core/ # Авторитетный HostEngine, протокол v0, проекции T07, транспорты
+  src/PukeySidecar.Cli/  # Консольный раннер (--host, --guest, --steam, --live-bridge)
+  src/PukeyRelay/        # Опциональный слепой WebSocket-релей для CLI/тестов
+  tests/                 # Автотесты xUnit (модель хода, лобби, reconnect, лаунчер, SHA-256)
 ```
 
-### Build & Test
+### Сборка и тесты
 
 ```powershell
-# Build in-process Steam gateway DLL (requires MSVC x64)
+# Сборка внутриигровой Steam DLL (нужен MSVC x64)
 powershell -ExecutionPolicy Bypass -File bridge/PukeySteam/build.ps1
 
-# Run all unit & integration tests (.NET 8)
+# Запуск всех модульных и интеграционных тестов (.NET 8)
 dotnet test sidecar/PukeySidecar.sln
 ```
 
-Release archives (`PUKEY_Online_v*_release.zip` + `SHA256SUMS.txt`) are built automatically via [.github/workflows/release.yml](.github/workflows/release.yml) on `v*` tags.
+Релизные архивы (`PUKEY_Online_v*_release.zip` + `SHA256SUMS.txt`) собираются автоматически через [.github/workflows/release.yml](.github/workflows/release.yml) по тегам `v*`.
 
 </details>
