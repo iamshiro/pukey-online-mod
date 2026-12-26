@@ -17,6 +17,7 @@ public static class BridgeProtocolConstants
     public const string TypeBridgePlayerChecked = "BridgePlayerChecked";
     public const string TypeBridgePlayerUsedTwoHands = "BridgePlayerUsedTwoHands";
     public const string TypeBridgePerkApplied = "BridgePerkApplied";
+    public const string TypeBridgePlayerStatusChanged = "BridgePlayerStatusChanged";
     public const string TypeBridgeGlobalRuleActivated = "BridgeGlobalRuleActivated";
     public const string TypeBridgeBoardState = "BridgeBoardState";
     public const string TypeBridgeTurnResolved = "BridgeTurnResolved";
@@ -144,6 +145,18 @@ public sealed record BridgePerkAppliedMessage(
     [property: JsonPropertyName("newAlcoholMax")] int NewAlcoholMax)
     : BridgeInboundMessage(V, Type, Match, Turn, Choice);
 
+public sealed record BridgePlayerStatusChangedMessage(
+    int V,
+    string Type,
+    string Match,
+    int Turn,
+    string Choice,
+    [property: JsonPropertyName("alcoholCurrent")] int AlcoholCurrent,
+    [property: JsonPropertyName("alcoholMax")] int AlcoholMax,
+    [property: JsonPropertyName("alcoholDelta")] int AlcoholDelta,
+    [property: JsonPropertyName("alcoholMaxDelta")] int AlcoholMaxDelta)
+    : BridgeInboundMessage(V, Type, Match, Turn, Choice);
+
 public sealed record BridgeGlobalRuleActivatedMessage(
     int V,
     string Type,
@@ -161,7 +174,10 @@ public sealed record BridgeBoardStateMessage(
     int Turn,
     string Choice,
     [property: JsonPropertyName("boardHash")] string BoardHash,
-    [property: JsonPropertyName("slots")] BridgeGlassSpec[] Slots)
+    [property: JsonPropertyName("slots")] BridgeGlassSpec[] Slots,
+    [property: JsonPropertyName("reason")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Reason = null)
     : BridgeInboundMessage(V, Type, Match, Turn, Choice);
 
 public sealed record BridgeTurnResolvedMessage(
@@ -268,6 +284,7 @@ public static class BridgeProtocolJson
                 BridgeProtocolConstants.TypeBridgePlayerChecked => ParsePlayerChecked(root, v, type, match, turn, choice),
                 BridgeProtocolConstants.TypeBridgePlayerUsedTwoHands => new(true, new BridgePlayerUsedTwoHandsMessage(v, type, match, turn, choice), null),
                 BridgeProtocolConstants.TypeBridgePerkApplied => ParsePerkApplied(root, v, type, match, turn, choice),
+                BridgeProtocolConstants.TypeBridgePlayerStatusChanged => ParsePlayerStatusChanged(root, v, type, match, turn, choice),
                 BridgeProtocolConstants.TypeBridgeGlobalRuleActivated => ParseGlobalRuleActivated(root, v, type, match, turn, choice),
                 BridgeProtocolConstants.TypeBridgeBoardState => ParseBoardState(root, v, type, match, turn, choice),
                 BridgeProtocolConstants.TypeBridgeTurnResolved => ParseTurnResolved(root, v, type, match, turn, choice),
@@ -501,6 +518,24 @@ public static class BridgeProtocolJson
         return new(true, new BridgePerkAppliedMessage(v, type, match, turn, choice, perk, delta, newMax), null);
     }
 
+    private static ParseResult<BridgeInboundMessage> ParsePlayerStatusChanged(
+        JsonElement root, int v, string type, string match, int turn, string choice)
+    {
+        if (!TryGetStrictInt(root, "alcoholCurrent", out int alcoholCurrent))
+            return new(false, null, "invalid_alcohol_current");
+
+        if (!TryGetStrictInt(root, "alcoholMax", out int alcoholMax) || alcoholMax <= 0)
+            return new(false, null, "invalid_alcohol_max");
+
+        if (!TryGetStrictInt(root, "alcoholDelta", out int alcoholDelta))
+            return new(false, null, "invalid_alcohol_delta");
+
+        if (!TryGetStrictInt(root, "alcoholMaxDelta", out int alcoholMaxDelta))
+            return new(false, null, "invalid_alcohol_max_delta");
+
+        return new(true, new BridgePlayerStatusChangedMessage(v, type, match, turn, choice, alcoholCurrent, alcoholMax, alcoholDelta, alcoholMaxDelta), null);
+    }
+
     private static ParseResult<BridgeInboundMessage> ParseGlobalRuleActivated(
         JsonElement root, int v, string type, string match, int turn, string choice)
     {
@@ -522,7 +557,13 @@ public static class BridgeProtocolJson
         if (!TryParseGlassSpecs(root, out var specs, out var err))
             return new(false, null, err);
 
-        return new(true, new BridgeBoardStateMessage(v, type, match, turn, choice, boardHash, specs!), null);
+        string? reason = null;
+        if (root.TryGetProperty("reason", out var reasonElem) && reasonElem.ValueKind == JsonValueKind.String)
+        {
+            reason = reasonElem.GetString();
+        }
+
+        return new(true, new BridgeBoardStateMessage(v, type, match, turn, choice, boardHash, specs!, reason), null);
     }
 
     private static ParseResult<BridgeInboundMessage> ParseTurnResolved(

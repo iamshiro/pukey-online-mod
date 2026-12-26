@@ -186,6 +186,7 @@ public sealed class TwoCopyHostSession : IDisposable
     private bool _resendActiveChoiceToGuest;
     private BridgeSyncDrinkerStatusCommand? _lastSyncStatusForGuest;
     private readonly Queue<int> _queuedLocalPlayerASlots = new();
+    private readonly HashSet<int> _earlyLockedGuestBSlots = new();
     private bool _exitedByLeave;
     private bool _disposed;
 
@@ -262,6 +263,18 @@ public sealed class TwoCopyHostSession : IDisposable
         Engine = new HostEngine(state, _bridgeProxy)
         {
             AutoAdvanceOpponentChoice = true,
+            OpponentPreReservedSlotsProvider = actor =>
+            {
+                if (actor == PlayerId.B)
+                {
+                    var reserved = new HashSet<int>(_queuedLocalPlayerASlots);
+                    int? busy = _bridgeProxy.BusySlotForTurn(Engine!.State.Turn);
+                    if (busy is >= 0 and <= 2) reserved.Add(busy.Value);
+                    return reserved.ToArray();
+                }
+
+                return _earlyLockedGuestBSlots.ToArray();
+            },
         };
 
         Server = serverTransport ?? throw new ArgumentNullException(nameof(serverTransport));
@@ -596,21 +609,61 @@ public sealed class TwoCopyHostSession : IDisposable
         switch (record.Message)
         {
             case BridgeBoardStateMessage boardState:
+                bool isSkillMutation = string.Equals(boardState.Reason, "skill_mutation", StringComparison.Ordinal);
+                bool isDeckPreview = string.Equals(boardState.Reason, "deck", StringComparison.Ordinal);
                 bool hashChanged = LastHostBoardState is not null &&
                                    !string.Equals(LastHostBoardState.BoardHash, boardState.BoardHash, StringComparison.Ordinal);
-                bool isNewRoundSameTurn = hashChanged &&
+                bool isNewRoundSameTurn = !isSkillMutation &&
+                                          !isDeckPreview &&
+                                          hashChanged &&
                                           LastHostBoardState!.Turn == boardState.Turn &&
                                           (Engine.State.Phase is "TurnResolved" or "BothSelected" ||
                                            (Engine.State.ActiveChoice is { State: ChoiceState.Closed } &&
                                             Engine.State.Board.Any(g => g.SelectedBy is not null)));
-                bool isMidTurnShuffle = hashChanged &&
+                bool isInitialPlacedToShuffle =
+                    string.Equals(LastHostBoardState?.Reason, "placed", StringComparison.Ordinal) &&
+                    string.Equals(boardState.Reason, "shuffle", StringComparison.Ordinal) &&
+                    Engine.State.Board.All(g => g.SelectedBy is null) &&
+                    Engine.State.Players.Values.All(p => p.PersonalKnownGlasses.Count == 0);
+                bool isMidTurnShuffle = !isSkillMutation &&
+                                        !isDeckPreview &&
+                                        hashChanged &&
                                         !isNewRoundSameTurn &&
-                                        LastHostBoardState!.Turn == boardState.Turn;
+                                        !isInitialPlacedToShuffle &&
+                                        LastHostBoardState!.Turn == boardState.Turn &&
+                                        !string.Equals(LastHostBoardState!.Reason, "deck", StringComparison.Ordinal);
                 LastHostBoardState = boardState;
                 _syncBoardSentToCurrentGuest = false;
-                Log($"Copy A BridgeBoardState turn={boardState.Turn} hash={boardState.BoardHash} slots=[{string.Join(",", boardState.Slots.Select(s => $"{s.Slot}:id{s.DrinkId}/{s.Alcohol}x{s.Multiplier}"))}]");
+                Log($"Copy A BridgeBoardState turn={boardState.Turn} hash={boardState.BoardHash} reason={boardState.Reason ?? "board"} slots=[{string.Join(",", boardState.Slots.Select(s => $"{s.Slot}:id{s.DrinkId}/{s.Alcohol}x{s.Multiplier}"))}]");
+                if (isSkillMutation)
+                {
+                    if (!Engine.State.IsMatchEnded && !Engine.State.IsPaused)
+                    {
+                        PopulateDefaultSecretsFromBoardState(boardState, refreshKnownSlots: true);
+                        TrySendCachedSyncBoard();
+                    }
+                    break;
+                }
+                if (isDeckPreview)
+                {
+                    if (boardState.Turn != Engine.State.Turn)
+                    {
+                        MaybeAdvanceToNewTurn(boardState.Turn, forceReset: false);
+                    }
+                    else if (Engine.State.Phase is "TurnResolved" or "BothSelected")
+                    {
+                        MaybeAdvanceToNewTurn(boardState.Turn, forceReset: true);
+                    }
+                    PopulateDefaultSecretsFromBoardState(boardState);
+                    TrySendCachedSyncBoard();
+                    FlushOutboxToGuest();
+                    break;
+                }
                 MaybeAdvanceToNewTurn(boardState.Turn, forceReset: isNewRoundSameTurn);
-                if (isMidTurnShuffle && Engine.State.ActiveChoice is not { State: ChoiceState.Reserved or ChoiceState.Reconciling })
+                if (isMidTurnShuffle &&
+                    !Engine.State.IsMatchEnded &&
+                    !Engine.State.IsPaused &&
+                    Engine.State.ActiveChoice is not { State: ChoiceState.Reserved or ChoiceState.Reconciling })
                 {
                     string[]? shuffleSecrets = ShouldPopulateSecretsFromBoardState()
                         ? FormatBoardStateSecrets(boardState)
@@ -684,6 +737,17 @@ public sealed class TwoCopyHostSession : IDisposable
                 }
                 break;
 
+            case BridgePlayerStatusChangedMessage statusChanged:
+                Bridge.ApplyInbound(Engine, record);
+                Log($"Copy A BridgePlayerStatusChanged Alcohol={statusChanged.AlcoholCurrent}/{statusChanged.AlcoholMax} (dAlc={statusChanged.AlcoholDelta}, dMax={statusChanged.AlcoholMaxDelta})");
+                if (Engine.State.IsMatchEnded || Engine.State.IsPaused) break;
+                var hostStatusRes = Engine.ApplyMidTurnStatusChange(PlayerId.A, statusChanged.AlcoholCurrent, statusChanged.AlcoholMax);
+                if (hostStatusRes.Accepted)
+                {
+                    PublishAuthoritativeDrinkerStatus("OpponentStatusUpdated", alsoSyncHostBridge: false);
+                }
+                break;
+
             case BridgeGlobalRuleActivatedMessage ruleActivated:
                 Log($"Copy A BridgeGlobalRuleActivated rule={ruleActivated.Rule} skillItemId={ruleActivated.SkillItemId}");
                 ActivateGlobalRule(ruleActivated.Rule);
@@ -691,7 +755,8 @@ public sealed class TwoCopyHostSession : IDisposable
 
             case BridgeTurnResolvedMessage hostResolved:
                 Bridge.ApplyInbound(Engine, record);
-                if (hostResolved.Phase != "TurnStart")
+                bool isNonResolvingStatusPhase = hostResolved.Phase is "TurnStart" or "PerkUpdated";
+                if (!isNonResolvingStatusPhase)
                 {
                     LastHostTurnResolved = hostResolved;
                 }
@@ -729,7 +794,7 @@ public sealed class TwoCopyHostSession : IDisposable
                 _syncStatusSentToCurrentGuest = false;
                 TrySendCachedSyncStatus();
 
-                if (hostResolved.Phase != "TurnStart")
+                if (!isNonResolvingStatusPhase)
                 {
                     // Send strictly T07-filtered snapshot to Guest B.
                     string snapForB = Engine.GetSnapshotJson(PlayerId.B);
@@ -756,7 +821,9 @@ public sealed class TwoCopyHostSession : IDisposable
                     Log(FormatPauseLog(pausedMsg));
                     OnMatchPaused?.Invoke(pausedMsg);
                 }
-                while (_queuedLocalPlayerASlots.Count > 0 &&
+                while (!Engine.State.IsPaused &&
+                       !Engine.State.IsMatchEnded &&
+                       _queuedLocalPlayerASlots.Count > 0 &&
                        Engine.State.ActiveChoice is { State: ChoiceState.Open, Actor: PlayerId.A })
                 {
                     int queuedSlot = _queuedLocalPlayerASlots.Dequeue();
@@ -802,6 +869,20 @@ public sealed class TwoCopyHostSession : IDisposable
                         Turn: Engine.State.Turn,
                         Slot: chooseCmd.Slot);
                     SendToGuest(BridgeProtocolJson.Serialize(relockCmd));
+                }
+
+                // C7: Reopen a fresh ChoiceRequested for B without the host-held slot so Guest B is not deadlocked by _sentChoiceKeysForB.
+                int[] remainingForB = openChoice.AllowedSlots
+                    .Where(s => s != chooseCmd.Slot &&
+                                !_queuedLocalPlayerASlots.Contains(s) &&
+                                _bridgeProxy.BusySlotForTurn(chooseCmd.Turn) != s)
+                    .ToArray();
+                if (remainingForB.Length > 0)
+                {
+                    openChoice.State = ChoiceState.Closed;
+                    var reopened = Engine.OpenNextActorChoice(PlayerId.B, allowedSlots: remainingForB);
+                    Log($"Reopened choice {reopened.Choice} for Guest B after slot_taken_by_host slots=[{string.Join(",", reopened.Slots)}].");
+                    FlushOutboxToGuest();
                 }
                 return;
             }
@@ -858,6 +939,105 @@ public sealed class TwoCopyHostSession : IDisposable
             return;
         }
 
+        if (type == BridgeProtocolConstants.TypeBridgePlayerStatusChanged)
+        {
+            var parsed = BridgeProtocolJson.ParseInbound(line);
+            if (parsed.IsValid && parsed.Value is BridgePlayerStatusChangedMessage guestStatus)
+            {
+                Log($"Guest B BridgePlayerStatusChanged Alcohol={guestStatus.AlcoholCurrent}/{guestStatus.AlcoholMax} (dAlc={guestStatus.AlcoholDelta}, dMax={guestStatus.AlcoholMaxDelta})");
+                if (!Engine.State.IsMatchEnded && !Engine.State.IsPaused)
+                {
+                    var guestStatusRes = Engine.ApplyMidTurnStatusChange(PlayerId.B, guestStatus.AlcoholCurrent, guestStatus.AlcoholMax);
+                    if (guestStatusRes.Accepted)
+                    {
+                        var a = Engine.State.Players[PlayerId.A];
+                        var b = Engine.State.Players[PlayerId.B];
+                        string choiceId = Engine.State.ActiveChoice?.Key.Choice ?? guestStatus.Choice;
+                        var hostSync = new BridgeSyncDrinkerStatusCommand(
+                            V: BridgeProtocolConstants.Version,
+                            Type: BridgeProtocolConstants.TypeBridgeSyncDrinkerStatus,
+                            Match: Engine.State.MatchId,
+                            Turn: Engine.State.Turn,
+                            Choice: choiceId,
+                            Phase: "OpponentStatusUpdated",
+                            PlayerAlcohol: a.AlcoholCurrent,
+                            PlayerAlcoholMax: a.AlcoholMax,
+                            BartenderAlcohol: b.AlcoholCurrent,
+                            BartenderAlcoholMax: b.AlcoholMax);
+                        Bridge.SendSyncDrinkerStatus(hostSync);
+                        Log($"Sent BridgeSyncDrinkerStatus (OpponentStatusUpdated) to Host Copy A (A={a.AlcoholCurrent}/{a.AlcoholMax}, B={b.AlcoholCurrent}/{b.AlcoholMax}).");
+                    }
+                }
+            }
+            return;
+        }
+
+        if (type == BridgeProtocolConstants.TypeBridgeLockSlot)
+        {
+            var parsedLock = BridgeProtocolJson.ParseLockSlot(line);
+            if (parsedLock.IsValid && parsedLock.Value is { } guestLock &&
+                !Engine.State.IsMatchEnded && !Engine.State.IsPaused &&
+                guestLock.Turn == Engine.State.Turn &&
+                guestLock.Slot is >= 0 and <= 2)
+            {
+                if (_queuedLocalPlayerASlots.Contains(guestLock.Slot))
+                {
+                    Log($"Ignored Guest B early BridgeLockSlot(slot={guestLock.Slot}): already held by Host A.");
+                }
+                else
+                {
+                    _earlyLockedGuestBSlots.Add(guestLock.Slot);
+                    if (EnableSlotLockBroadcast)
+                    {
+                        Bridge.SendLockSlot(new BridgeLockSlotCommand(
+                            V: BridgeProtocolConstants.Version,
+                            Type: BridgeProtocolConstants.TypeBridgeLockSlot,
+                            Match: Engine.State.MatchId,
+                            Turn: Engine.State.Turn,
+                            Slot: guestLock.Slot));
+                        Log($"Forwarded Guest B early BridgeLockSlot(turn={Engine.State.Turn}, slot={guestLock.Slot}) to Host Copy A.");
+                    }
+                }
+            }
+            return;
+        }
+
+        if (type == BridgeProtocolConstants.TypeBridgeBoardState)
+        {
+            var parsed = BridgeProtocolJson.ParseInbound(line);
+            if (parsed.IsValid && parsed.Value is BridgeBoardStateMessage guestBoardState)
+            {
+                bool isSkillMutation = string.Equals(guestBoardState.Reason, "skill_mutation", StringComparison.Ordinal);
+                if (!Engine.State.IsMatchEnded && !Engine.State.IsPaused && isSkillMutation && guestBoardState.Turn == Engine.State.Turn)
+                {
+                    string choiceId = Engine.State.ActiveChoice?.Key.Choice ?? guestBoardState.Choice;
+                    var normalized = guestBoardState with
+                    {
+                        Match = Engine.State.MatchId,
+                        Turn = Engine.State.Turn,
+                        Choice = choiceId,
+                    };
+                    LastHostBoardState = normalized;
+                    PopulateDefaultSecretsFromBoardState(normalized, refreshKnownSlots: true);
+                    var syncCmd = new BridgeSyncBoardCommand(
+                        V: BridgeProtocolConstants.Version,
+                        Type: BridgeProtocolConstants.TypeBridgeSyncBoard,
+                        Match: normalized.Match,
+                        Turn: normalized.Turn,
+                        Choice: normalized.Choice,
+                        BoardHash: normalized.BoardHash,
+                        Slots: normalized.Slots);
+                    Bridge.SendSyncBoard(syncCmd);
+                    Log($"Guest B board skill_mutation applied (turn={normalized.Turn}, hash={normalized.BoardHash}) -> synced to Host Copy A.");
+                }
+                else
+                {
+                    Log($"Ignored Guest B BridgeBoardState (reason={guestBoardState.Reason ?? "null"}, turn={guestBoardState.Turn}, hostTurn={Engine.State.Turn}, ended={Engine.State.IsMatchEnded}, paused={Engine.State.IsPaused}).");
+                }
+            }
+            return;
+        }
+
         if (type == BridgeProtocolConstants.TypeBridgeTurnResolved)
         {
             var parsed = BridgeProtocolJson.ParseInbound(line);
@@ -875,6 +1055,9 @@ public sealed class TwoCopyHostSession : IDisposable
 
     private void HandleGuestReconnectRequest(string line)
     {
+        var parsedReq = ProtocolJson.ParseReconnectRequest(line);
+        int clientLastSeq = parsedReq.IsValid && parsedReq.Value is not null ? parsedReq.Value.LastSeq : Engine.State.Seq;
+
         var res = Engine.HandleReconnectRequest(line);
         if (res.Accepted && res.AcceptedMessage is not null)
         {
@@ -885,10 +1068,40 @@ public sealed class TwoCopyHostSession : IDisposable
 
             SendToGuest(ProtocolJson.Serialize(res.AcceptedMessage));
 
+            // C7: Replay missed GlassSelected(A) for current turn and MatchEnded when Guest reconnected with lastSeq < host.Seq.
+            if (clientLastSeq < Engine.State.Seq)
+            {
+                foreach (var ev in Engine.EmittedGlassSelected)
+                {
+                    if (ev.Actor == "A" && ev.Turn == Engine.State.Turn && ev.Seq > clientLastSeq)
+                    {
+                        SendToGuest(ProtocolJson.Serialize(ev));
+                        Log($"Replayed missed GlassSelected(A, turn={ev.Turn}, slot={ev.Slot}, seq={ev.Seq}) to reconnected Guest B.");
+                    }
+                }
+
+                if (Engine.EmittedMatchEnded is { } endedEv && endedEv.Seq > clientLastSeq)
+                {
+                    SendToGuest(ProtocolJson.Serialize(endedEv));
+                    Log($"Replayed missed MatchEnded(seq={endedEv.Seq}, outcome={endedEv.Outcome}) to reconnected Guest B.");
+                }
+            }
+
             // Sync board and authoritative drinker status to Guest Copy B without triggering a duplicate Drink.
             _syncBoardSentToCurrentGuest = false;
             TrySendCachedSyncBoard();
             PublishAuthoritativeDrinkerStatus("ReconnectSync", alsoSyncHostBridge: false);
+
+            // C7: Flush any Player A selections queued while Guest was disconnected/paused.
+            while (!Engine.State.IsPaused &&
+                   !Engine.State.IsMatchEnded &&
+                   _queuedLocalPlayerASlots.Count > 0 &&
+                   Engine.State.ActiveChoice is { State: ChoiceState.Open, Actor: PlayerId.A })
+            {
+                int queuedSlot = _queuedLocalPlayerASlots.Dequeue();
+                SubmitLocalPlayerASelection(queuedSlot);
+            }
+            FlushOutboxToGuest();
 
             Log($"Guest B reconnected (match={res.AcceptedMessage.Match}, seq={res.AcceptedMessage.Seq}, openChoice={res.AcceptedMessage.OpenChoice?.Choice ?? "none"}).");
             OnGuestReconnected?.Invoke(res.AcceptedMessage);
@@ -1026,6 +1239,7 @@ public sealed class TwoCopyHostSession : IDisposable
         string nextMatchId = Engine.ResetForRematch(newMatchId, initialTurn);
         _bridgeProxy.ResetForNewMatch();
         _queuedLocalPlayerASlots.Clear();
+        _earlyLockedGuestBSlots.Clear();
         LastHostTurnResolved = null;
         LastGuestTurnResolved = null;
         LastComparison = null;
@@ -1090,6 +1304,7 @@ public sealed class TwoCopyHostSession : IDisposable
 
         _bridgeProxy.ResetForNewTurn();
         _queuedLocalPlayerASlots.Clear();
+        _earlyLockedGuestBSlots.Clear();
         LastHostTurnResolved = null;
         LastGuestTurnResolved = null;
         LastComparison = null;
@@ -1103,7 +1318,7 @@ public sealed class TwoCopyHostSession : IDisposable
             g.SecretContent.StartsWith("secret_glass_", StringComparison.Ordinal) ||
             g.SecretContent.StartsWith("drink:", StringComparison.Ordinal));
 
-    private void PopulateDefaultSecretsFromBoardState(BridgeBoardStateMessage boardState)
+    private void PopulateDefaultSecretsFromBoardState(BridgeBoardStateMessage boardState, bool refreshKnownSlots = false)
     {
         if (!ShouldPopulateSecretsFromBoardState())
             return;
@@ -1112,6 +1327,16 @@ public sealed class TwoCopyHostSession : IDisposable
         for (int i = 0; i < Engine.State.Board.Length && i < formatted.Length; i++)
         {
             Engine.State.Board[i].SecretContent = formatted[i];
+            if (refreshKnownSlots)
+            {
+                foreach (var player in Engine.State.Players.Values)
+                {
+                    if (player.PersonalKnownGlasses.ContainsKey(i))
+                    {
+                        player.PersonalKnownGlasses[i] = formatted[i];
+                    }
+                }
+            }
         }
     }
 
@@ -1138,12 +1363,13 @@ public sealed class TwoCopyHostSession : IDisposable
 public sealed class TwoCopyGuestSession : IDisposable
 {
     private readonly Queue<(ChoiceKey Key, int Slot)> _queuedRemoteExecutes = new();
-    private readonly Queue<int> _queuedLocalPlayerBSlots = new();
+    private readonly Queue<(int Turn, int Slot)> _queuedLocalPlayerBSlots = new();
     private readonly HashSet<ChoiceKey> _sentChoiceKeysForB = new();
     private readonly HashSet<ChoiceKey> _dispatchedBridgeKeys = new();
     private int _extraBridgeKeySeq;
     private int _remoteDispatchedTurn = -1;
     private int _remoteDispatchedInTurn;
+    private bool _awaitingRemoteConfirm;
     private bool _leaving;
     private bool _disposed;
 
@@ -1556,11 +1782,22 @@ public sealed class TwoCopyGuestSession : IDisposable
                     if (parsed.Value.Actor == "B")
                     {
                         LastChoiceRequestedForB = parsed.Value;
-                        if (_queuedLocalPlayerBSlots.Count > 0)
+                        while (_queuedLocalPlayerBSlots.Count > 0)
                         {
-                            int nextSlot = _queuedLocalPlayerBSlots.Dequeue();
-                            Log($"Flushing queued local Player B slot={nextSlot} for new choice={parsed.Value.Choice}.");
-                            SendChooseGlass(nextSlot);
+                            var queued = _queuedLocalPlayerBSlots.Dequeue();
+                            if (queued.Turn != parsed.Value.Turn)
+                            {
+                                Log($"Discarded stale queued local Player B slot={queued.Slot} from turn={queued.Turn} (current turn={parsed.Value.Turn}).");
+                                continue;
+                            }
+                            if (!parsed.Value.Slots.Contains(queued.Slot))
+                            {
+                                Log($"Discarded unavailable queued local Player B slot={queued.Slot} for choice={parsed.Value.Choice}.");
+                                continue;
+                            }
+                            Log($"Flushing queued local Player B slot={queued.Slot} for new choice={parsed.Value.Choice}.");
+                            SendChooseGlass(queued.Slot);
+                            break;
                         }
                     }
                     Log($"Received ChoiceRequested choice={parsed.Value.Choice} actor={parsed.Value.Actor} slots=[{string.Join(",", parsed.Value.Slots)}]");
@@ -1614,13 +1851,14 @@ public sealed class TwoCopyGuestSession : IDisposable
                         {
                             _remoteDispatchedTurn = ev.Turn;
                             _remoteDispatchedInTurn = 0;
+                            _awaitingRemoteConfirm = false;
                         }
                         var evKey = new ChoiceKey(ev.Match, ev.Turn, ev.Choice);
-                        bool canDirectExtra = AllowDirectExtraTwoHandsExecute && _remoteDispatchedInTurn >= 1;
-                        if (!canDirectExtra && RequireBridgeReadyForRemoteExecute && (PendingBridgeReady is null || PendingBridgeReady.Turn != ev.Turn))
+                        bool canDirectExtra = AllowDirectExtraTwoHandsExecute && _remoteDispatchedInTurn >= 1 && !_awaitingRemoteConfirm;
+                        if (_awaitingRemoteConfirm || (!canDirectExtra && RequireBridgeReadyForRemoteExecute && (PendingBridgeReady is null || PendingBridgeReady.Turn != ev.Turn)))
                         {
                             _queuedRemoteExecutes.Enqueue((evKey, ev.Slot));
-                            Log($"Queued BridgeExecute(turn={ev.Turn}, slot={ev.Slot}) until Copy B sends BridgeReady.");
+                            Log($"Queued BridgeExecute(turn={ev.Turn}, slot={ev.Slot}) until Copy B is ready (awaitingConfirm={_awaitingRemoteConfirm}).");
                         }
                         else
                         {
@@ -1832,8 +2070,15 @@ public sealed class TwoCopyGuestSession : IDisposable
                     var currentKey = new ChoiceKey(LastChoiceRequestedForB.Match, LastChoiceRequestedForB.Turn, LastChoiceRequestedForB.Choice);
                     if (_sentChoiceKeysForB.Contains(currentKey))
                     {
-                        _queuedLocalPlayerBSlots.Enqueue(playerSelected.Slot);
+                        _queuedLocalPlayerBSlots.Enqueue((playerSelected.Turn, playerSelected.Slot));
                         Log($"Queued local Player B slot={playerSelected.Slot} (already sent {currentKey.Choice}; waiting for next ChoiceRequested).");
+                        // Immediately notify Host A to lock this 2nd TwoHands slot so Host A cannot collide on it.
+                        Client.SendLine(BridgeProtocolJson.Serialize(new BridgeLockSlotCommand(
+                            V: BridgeProtocolConstants.Version,
+                            Type: BridgeProtocolConstants.TypeBridgeLockSlot,
+                            Match: playerSelected.Match,
+                            Turn: playerSelected.Turn,
+                            Slot: playerSelected.Slot)));
                     }
                     else
                     {
@@ -1842,8 +2087,14 @@ public sealed class TwoCopyGuestSession : IDisposable
                 }
                 else
                 {
-                    _queuedLocalPlayerBSlots.Enqueue(playerSelected.Slot);
+                    _queuedLocalPlayerBSlots.Enqueue((playerSelected.Turn, playerSelected.Slot));
                     Log($"Queued local Player B slot={playerSelected.Slot} (waiting for ChoiceRequested for B).");
+                    Client.SendLine(BridgeProtocolJson.Serialize(new BridgeLockSlotCommand(
+                        V: BridgeProtocolConstants.Version,
+                        Type: BridgeProtocolConstants.TypeBridgeLockSlot,
+                        Match: playerSelected.Match,
+                        Turn: playerSelected.Turn,
+                        Slot: playerSelected.Slot)));
                 }
                 break;
 
@@ -1865,11 +2116,29 @@ public sealed class TwoCopyGuestSession : IDisposable
                 }
                 break;
 
+            case BridgePlayerStatusChangedMessage statusChanged:
+                Log($"Copy B BridgePlayerStatusChanged Alcohol={statusChanged.AlcoholCurrent}/{statusChanged.AlcoholMax} (dAlc={statusChanged.AlcoholDelta}, dMax={statusChanged.AlcoholMaxDelta}) -> sent to Host");
+                if (!IsPaused && ReceivedMatchEnded is null)
+                {
+                    Client.SendLine(BridgeProtocolJson.Serialize(statusChanged));
+                }
+                break;
+
+            case BridgeBoardStateMessage boardState:
+                if (!IsPaused && ReceivedMatchEnded is null &&
+                    string.Equals(boardState.Reason, "skill_mutation", StringComparison.Ordinal))
+                {
+                    Client.SendLine(BridgeProtocolJson.Serialize(boardState));
+                    Log($"Copy B BridgeBoardState(skill_mutation) turn={boardState.Turn} hash={boardState.BoardHash} -> sent to Host");
+                }
+                break;
+
             case BridgeConfirmedMessage confirmed:
                 if (confirmed.Ended)
                 {
                     LocalConfirmedCount++;
                     PendingBridgeReady = null;
+                    _awaitingRemoteConfirm = false;
                     // Flush any queued 2nd TwoHands glass from Host A directly now that GA_Fam_SelectGlass_C has ended.
                     if (AllowDirectExtraTwoHandsExecute &&
                         _queuedRemoteExecutes.Count > 0 &&
@@ -1920,6 +2189,7 @@ public sealed class TwoCopyGuestSession : IDisposable
         _extraBridgeKeySeq = 0;
         _remoteDispatchedTurn = -1;
         _remoteDispatchedInTurn = 0;
+        _awaitingRemoteConfirm = false;
         Log($"Reset guest state for rematch match={newMatchId}.");
     }
 
@@ -1940,6 +2210,7 @@ public sealed class TwoCopyGuestSession : IDisposable
             }
         }
         _dispatchedBridgeKeys.Add(targetKey);
+        _awaitingRemoteConfirm = true;
         Bridge.ExecuteGlassSelection(targetKey, PlayerId.A, slot);
         Log($"Dispatched BridgeExecute(choice={targetKey.Choice}, slot={slot}) to Copy B bridge.");
     }

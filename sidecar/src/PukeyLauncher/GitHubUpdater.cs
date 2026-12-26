@@ -28,7 +28,7 @@ public static class GitHubUpdater
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PukeyOnlineLauncher", "0.1.3"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PukeyOnlineLauncher", "0.1.4"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
     }
@@ -182,7 +182,8 @@ public static class GitHubUpdater
         string gameDir,
         bool showConsole,
         Action<string> log,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<int, int, string>? onProgress = null)
     {
         string win64Dir = GameModInstaller.ResolveGameWin64Dir(gameDir);
         if (!Directory.Exists(win64Dir))
@@ -191,6 +192,7 @@ public static class GitHubUpdater
             return false;
         }
 
+        onProgress?.Invoke(1, 10, "Поиск релиза UE4SS…");
         string? zipUrl = await ResolveUe4ssDownloadUrlAsync(log, ct);
         if (string.IsNullOrEmpty(zipUrl))
         {
@@ -204,15 +206,40 @@ public static class GitHubUpdater
         {
             Directory.CreateDirectory(tempRoot);
             log($"Скачивание UE4SS: {zipUrl}");
+            onProgress?.Invoke(1, 18, "Скачивание UE4SS…");
             using (var resp = await Http.GetAsync(zipUrl, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 resp.EnsureSuccessStatusCode();
+                long? totalBytes = resp.Content.Headers.ContentLength;
+                await using var netStream = await resp.Content.ReadAsStreamAsync(ct);
                 await using var fs = File.Create(zipFile);
-                await resp.Content.CopyToAsync(fs, ct);
+
+                byte[] buffer = new byte[81920];
+                long readTotal = 0;
+                int lastReportedPct = 18;
+                int n;
+                while ((n = await netStream.ReadAsync(buffer, ct)) > 0)
+                {
+                    await fs.WriteAsync(buffer.AsMemory(0, n), ct);
+                    readTotal += n;
+                    if (totalBytes is > 0)
+                    {
+                        int pct = 18 + (int)Math.Round((double)readTotal / totalBytes.Value * 47.0);
+                        pct = Math.Clamp(pct, 18, 65);
+                        if (pct >= lastReportedPct + 3 || pct == 65)
+                        {
+                            lastReportedPct = pct;
+                            onProgress?.Invoke(1, pct, $"Скачивание… {pct}%");
+                        }
+                    }
+                }
             }
 
             log($"Распаковка UE4SS в {win64Dir}…");
+            onProgress?.Invoke(1, 70, "Распаковка в Win64…");
             ZipFile.ExtractToDirectory(zipFile, win64Dir, overwriteFiles: true);
+
+            onProgress?.Invoke(2, 82, "Отключаем крашащие хуки UE 5.8…");
             GameModInstaller.ConfigureUe4ssConsole(gameDir, showConsole, log);
             log("UE4SS успешно установлен.");
             return true;

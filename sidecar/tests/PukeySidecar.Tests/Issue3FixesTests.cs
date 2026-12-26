@@ -263,4 +263,345 @@ public sealed class Issue3FixesTests
             try { Directory.Delete(dirB, true); } catch { }
         }
     }
+
+    [Fact]
+    public void IAM86_CoolingMidTurnStatusChange_SyncsBidirectionallyBeforeDrink_WithoutT07Leak()
+    {
+        string dirA = CreateTempDir("coolA");
+        string dirB = CreateTempDir("coolB");
+        try
+        {
+            const string secretHandA = "SECRET_HAND_A_COOLING_901";
+            const string secretHandB = "SECRET_HAND_B_COOLING_902";
+
+            using var host = new TwoCopyHostSession(
+                matchId: "m1", turn: 6, initialSeq: 25,
+                ipcDir: dirA, bindAddress: IPAddress.Loopback, port: 0, clearSpool: true);
+            host.Engine.State.Players[PlayerId.A].Hand.Add(secretHandA);
+            host.Engine.State.Players[PlayerId.B].Hand.Add(secretHandB);
+            host.Engine.State.Players[PlayerId.A].AlcoholCurrent = 14;
+            host.Engine.State.Players[PlayerId.A].AlcoholMax = 18;
+            host.Engine.State.Players[PlayerId.B].AlcoholCurrent = 14;
+            host.Engine.State.Players[PlayerId.B].AlcoholMax = 18;
+
+            using var guest = new TwoCopyGuestSession(dirB, clearSpool: true)
+            {
+                RequireBridgeReadyForRemoteExecute = false,
+            };
+
+            host.Start();
+            guest.Connect("127.0.0.1", host.BoundPort);
+            PumpUntil(() => host.Server.IsGuestConnected, () => { host.Tick(); guest.Tick(); });
+
+            // Episode 02: Host A plays Cooling lv2 (14/18 -> 6/16) BEFORE Drink.
+            WriteBridgeInbound(dirA, "001_cool_alc.json",
+                """{"v":0,"type":"BridgePlayerStatusChanged","match":"m1","turn":6,"choice":"c1","alcoholCurrent":6,"alcoholMax":18,"alcoholDelta":-8,"alcoholMaxDelta":0}""");
+            WriteBridgeInbound(dirA, "002_cool_max.json",
+                """{"v":0,"type":"BridgePlayerStatusChanged","match":"m1","turn":6,"choice":"c1","alcoholCurrent":6,"alcoholMax":16,"alcoholDelta":0,"alcoholMaxDelta":-2}""");
+
+            List<JsonDocument> guestOutbound = new();
+            PumpUntil(() =>
+            {
+                guestOutbound.AddRange(ReadBridgeOutbound(dirB));
+                return guestOutbound.Count >= 2;
+            }, () => { host.Tick(); guest.Tick(); });
+
+            var lastGuestSync = guestOutbound[^1].RootElement;
+            Assert.Equal("BridgeSyncDrinkerStatus", lastGuestSync.GetProperty("type").GetString());
+            Assert.Equal("OpponentStatusUpdated", lastGuestSync.GetProperty("phase").GetString());
+            Assert.Equal(6, lastGuestSync.GetProperty("bartenderAlcohol").GetInt32());
+            Assert.Equal(16, lastGuestSync.GetProperty("bartenderAlcoholMax").GetInt32());
+            Assert.Equal(14, lastGuestSync.GetProperty("playerAlcohol").GetInt32());
+            Assert.Equal(18, lastGuestSync.GetProperty("playerAlcoholMax").GetInt32());
+            Assert.Equal(6, host.Engine.State.Players[PlayerId.A].AlcoholCurrent);
+            Assert.Equal(16, host.Engine.State.Players[PlayerId.A].AlcoholMax);
+            Assert.Equal(25, host.Engine.State.Seq);
+
+            // Episode 10: Guest B plays Cooling (14/18 -> 6/16 -> let's use 3/15) BEFORE Drink.
+            WriteBridgeInbound(dirB, "001_guest_cool.json",
+                """{"v":0,"type":"BridgePlayerStatusChanged","match":"m1","turn":6,"choice":"c1","alcoholCurrent":3,"alcoholMax":15,"alcoholDelta":-11,"alcoholMaxDelta":-3}""");
+
+            List<JsonDocument> hostOutbound = new();
+            PumpUntil(() =>
+            {
+                hostOutbound.AddRange(ReadBridgeOutbound(dirA));
+                return hostOutbound.Count >= 1;
+            }, () => { host.Tick(); guest.Tick(); });
+
+            var hostSync = hostOutbound[^1].RootElement;
+            Assert.Equal("BridgeSyncDrinkerStatus", hostSync.GetProperty("type").GetString());
+            Assert.Equal("OpponentStatusUpdated", hostSync.GetProperty("phase").GetString());
+            Assert.Equal(3, hostSync.GetProperty("bartenderAlcohol").GetInt32());
+            Assert.Equal(15, hostSync.GetProperty("bartenderAlcoholMax").GetInt32());
+            Assert.Equal(6, hostSync.GetProperty("playerAlcohol").GetInt32());
+            Assert.Equal(16, hostSync.GetProperty("playerAlcoholMax").GetInt32());
+            Assert.Equal(3, host.Engine.State.Players[PlayerId.B].AlcoholCurrent);
+            Assert.Equal(15, host.Engine.State.Players[PlayerId.B].AlcoholMax);
+
+            // T07 check: zero secret hand leaks across wire lines.
+            Assert.DoesNotContain(host.SentToGuestWireLines, l => l.Contains(secretHandA, StringComparison.Ordinal));
+            Assert.DoesNotContain(guest.ReceivedWireLines, l => l.Contains(secretHandA, StringComparison.Ordinal));
+        }
+        finally
+        {
+            try { Directory.Delete(dirA, true); } catch { }
+            try { Directory.Delete(dirB, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void IAM89_MultiplyAlcohol_GuestAndHostSkillMutation_SyncsBoardWithoutWipingChoiceOrKnowledge()
+    {
+        string dirA = CreateTempDir("mulA");
+        string dirB = CreateTempDir("mulB");
+        try
+        {
+            using var host = new TwoCopyHostSession(
+                matchId: "m1", turn: 5, initialSeq: 20,
+                ipcDir: dirA, bindAddress: IPAddress.Loopback, port: 0, clearSpool: true);
+            using var guest = new TwoCopyGuestSession(dirB, clearSpool: true)
+            {
+                RequireBridgeReadyForRemoteExecute = false,
+            };
+
+            host.Start();
+            guest.Connect("127.0.0.1", host.BoundPort);
+            PumpUntil(() => host.Server.IsGuestConnected, () => { host.Tick(); guest.Tick(); });
+
+            // Initial board state on turn 5: [5x1, 5x1, 1x1].
+            WriteBridgeInbound(dirA, "001_board.json",
+                """{"v":0,"type":"BridgeBoardState","match":"m1","turn":5,"choice":"c1","boardHash":"h5_init","reason":"shuffle","slots":[{"slot":0,"drinkId":20,"alcohol":5,"multiplier":1.0,"asset":"A"},{"slot":1,"drinkId":20,"alcohol":5,"multiplier":1.0,"asset":"B"},{"slot":2,"drinkId":10,"alcohol":1,"multiplier":1.0,"asset":"C"}]}""");
+            PumpUntil(() => guest.LastSyncBoard?.BoardHash == "h5_init", () => { host.Tick(); guest.Tick(); });
+            ReadBridgeOutbound(dirB); // Drain initial BridgeSyncBoard.
+
+            // Open choice c10 for B, and Host A checks slot 0 (personal knowledge must survive skill_mutation).
+            host.OpenInitialChoice("c10", PlayerId.B, [0, 1, 2]);
+            host.Engine.State.Players[PlayerId.A].PersonalCheckCharges = 2;
+            var chk0 = host.SubmitLocalPlayerACheck(0);
+            Assert.True(chk0.Accepted);
+            Assert.Equal("drink:20:alc:5:x1", host.Engine.State.Players[PlayerId.A].PersonalKnownGlasses[0]);
+            PumpUntil(() => guest.LastChoiceRequestedForB?.Choice == "c10", () => { host.Tick(); guest.Tick(); });
+
+            // Episode 09: Guest B plays MultiplyAlcohol on slot 1 (5x1 -> 5x2) and emits skill_mutation BridgeBoardState.
+            WriteBridgeInbound(dirB, "001_guest_mul.json",
+                """{"v":0,"type":"BridgeBoardState","match":"m1","turn":5,"choice":"c10","boardHash":"h5_mul2","reason":"skill_mutation","slots":[{"slot":0,"drinkId":20,"alcohol":5,"multiplier":1.0,"asset":"A"},{"slot":1,"drinkId":20,"alcohol":5,"multiplier":2.0,"asset":"B"},{"slot":2,"drinkId":10,"alcohol":1,"multiplier":1.0,"asset":"C"}]}""");
+
+            List<JsonDocument> hostBridgeCmds = new();
+            PumpUntil(() =>
+            {
+                hostBridgeCmds.AddRange(ReadBridgeOutbound(dirA));
+                return hostBridgeCmds.Count >= 1;
+            }, () => { host.Tick(); guest.Tick(); });
+
+            var syncOnHost = hostBridgeCmds[^1].RootElement;
+            Assert.Equal("BridgeSyncBoard", syncOnHost.GetProperty("type").GetString());
+            Assert.Equal("h5_mul2", syncOnHost.GetProperty("boardHash").GetString());
+            Assert.Equal(2.0, syncOnHost.GetProperty("slots")[1].GetProperty("multiplier").GetDouble(), precision: 3);
+
+            // Active choice c10 and Host's PersonalKnownGlasses MUST NOT be wiped (not a Shuffle!).
+            Assert.Equal("c10", host.Engine.State.ActiveChoice?.Key.Choice);
+            Assert.Equal(ChoiceState.Open, host.Engine.State.ActiveChoice?.State);
+            Assert.Equal("drink:20:alc:5:x1", host.Engine.State.Players[PlayerId.A].PersonalKnownGlasses[0]);
+
+            // Host checks slot 1 now -> sees updated multiplier x2!
+            var chk1 = host.SubmitLocalPlayerACheck(1);
+            Assert.True(chk1.Accepted);
+            Assert.Equal("drink:20:alc:5:x2", host.Engine.State.Players[PlayerId.A].PersonalKnownGlasses[1]);
+
+            // Host plays skill_mutation on slot 0 (5x1 -> 5x2) -> syncs to Guest WITHOUT closing c10 or wiping knowledge!
+            WriteBridgeInbound(dirA, "002_host_mul.json",
+                """{"v":0,"type":"BridgeBoardState","match":"m1","turn":5,"choice":"c10","boardHash":"h5_mul3","reason":"skill_mutation","slots":[{"slot":0,"drinkId":20,"alcohol":5,"multiplier":2.0,"asset":"A"},{"slot":1,"drinkId":20,"alcohol":5,"multiplier":2.0,"asset":"B"},{"slot":2,"drinkId":10,"alcohol":1,"multiplier":1.0,"asset":"C"}]}""");
+
+            List<JsonDocument> guestBridgeCmds = new();
+            PumpUntil(() =>
+            {
+                guestBridgeCmds.AddRange(ReadBridgeOutbound(dirB));
+                return guestBridgeCmds.Count >= 1;
+            }, () => { host.Tick(); guest.Tick(); });
+
+            var syncOnGuest = guestBridgeCmds[^1].RootElement;
+            Assert.Equal("BridgeSyncBoard", syncOnGuest.GetProperty("type").GetString());
+            Assert.Equal(2.0, syncOnGuest.GetProperty("slots")[0].GetProperty("multiplier").GetDouble(), precision: 3);
+            Assert.Equal("c10", host.Engine.State.ActiveChoice?.Key.Choice);
+            // Host's already-known slot 0 knowledge refreshes to x2!
+            Assert.Equal("drink:20:alc:5:x2", host.Engine.State.Players[PlayerId.A].PersonalKnownGlasses[0]);
+            // Guest B still has NO personal knowledge of slot 0 (T07 preserved).
+            Assert.Empty(host.Engine.State.Players[PlayerId.B].PersonalKnownGlasses);
+
+            // Guest CANNOT forge non-skill_mutation BridgeBoardState (e.g. reason="shuffle" or null) to hijack Host's board.
+            WriteBridgeInbound(dirB, "002_guest_forge.json",
+                """{"v":0,"type":"BridgeBoardState","match":"m1","turn":5,"choice":"c10","boardHash":"h5_forged","reason":"shuffle","slots":[{"slot":0,"drinkId":99,"alcohol":99,"multiplier":9.0,"asset":"X"},{"slot":1,"drinkId":99,"alcohol":99,"multiplier":9.0,"asset":"Y"},{"slot":2,"drinkId":99,"alcohol":99,"multiplier":9.0,"asset":"Z"}]}""");
+            host.Tick();
+            guest.Tick();
+            host.Tick();
+            Assert.Equal("h5_mul3", host.LastHostBoardState?.BoardHash);
+            Assert.Empty(ReadBridgeOutbound(dirA));
+        }
+        finally
+        {
+            try { Directory.Delete(dirA, true); } catch { }
+            try { Directory.Delete(dirB, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void TwoHands_HostTakesTwoSlotsFirst_GuestAlsoUsesTwoHandsOnLastSlot_FlushesHostAndAvoidsDeadlock()
+    {
+        // Reproduces exact Turn 2 live log deadlock:
+        // 1) Host A activates TwoHands and selects slot=0 and slot=1 (queued on Host, locked on Guest B).
+        // 2) Guest B activates TwoHands and selects the only remaining slot=2.
+        // 3) HostEngine MUST NOT open an impossible 2nd choice for B on [0,1]; it must flush Host A's [0,1]
+        //    and Guest B must dispatch slot=0 first, then slot=1 ONLY after BridgeConfirmed(ended=true).
+        string dirA = CreateTempDir("thBothA");
+        string dirB = CreateTempDir("thBothB");
+        try
+        {
+            using var host = new TwoCopyHostSession(
+                matchId: "m1", turn: 2, initialSeq: 5,
+                ipcDir: dirA, bindAddress: IPAddress.Loopback, port: 0, clearSpool: true)
+            {
+                EnableSlotLockBroadcast = true,
+                AllowDirectExtraTwoHandsExecute = true,
+            };
+            using var guest = new TwoCopyGuestSession(dirB, clearSpool: true)
+            {
+                RequireBridgeReadyForRemoteExecute = true,
+                AllowDirectExtraTwoHandsExecute = true,
+            };
+
+            host.Start();
+            guest.Connect("127.0.0.1", host.BoundPort);
+            PumpUntil(() => host.Server.IsGuestConnected, () => { host.Tick(); guest.Tick(); });
+
+            host.OpenInitialChoice("c7", PlayerId.B, [0, 1, 2]);
+            PumpUntil(() => guest.LastChoiceRequestedForB?.Choice == "c7", () => { host.Tick(); guest.Tick(); });
+
+            // Host A activates TwoHands and picks slot 0 and slot 1 BEFORE Guest B picks!
+            WriteBridgeInbound(dirA, "001_th_a.json",
+                """{"v":0,"type":"BridgePlayerUsedTwoHands","match":"m1","turn":2,"choice":"c7"}""");
+            WriteBridgeInbound(dirA, "002_sel_a0.json",
+                """{"v":0,"type":"BridgePlayerSelected","match":"m1","turn":2,"choice":"c7","slot":0,"glass":"G0","boardHash":"h2"}""");
+            WriteBridgeInbound(dirA, "003_sel_a1.json",
+                """{"v":0,"type":"BridgePlayerSelected","match":"m1","turn":2,"choice":"c7","slot":1,"glass":"G1","boardHash":"h2"}""");
+            WriteBridgeInbound(dirA, "004_ready_a.json",
+                """{"v":0,"type":"BridgeReady","match":"m1","turn":2,"choice":"a_fam_1","slots":[2],"busy":0,"boardHash":"h2"}""");
+
+            PumpUntil(() => host.Engine.State.Players[PlayerId.A].IsTwoHandsActive, () => { host.Tick(); guest.Tick(); });
+            // Drain the 2 BridgeLockSlot commands forwarded to Guest B.
+            PumpUntil(() => ReadBridgeOutbound(dirB).Count >= 2, () => { host.Tick(); guest.Tick(); });
+
+            // Guest B ALSO activates TwoHands, then picks the ONLY free glass (slot 2)!
+            Assert.True(guest.SendUseTwoHands("m1", 2));
+            PumpUntil(() => host.Engine.State.Players[PlayerId.B].IsTwoHandsActive, () => { host.Tick(); guest.Tick(); });
+            Assert.True(guest.SendChooseGlass(2));
+
+            // Host Copy A receives BridgeExecute(slot=2) and confirms it.
+            List<JsonDocument> hostExec = new();
+            PumpUntil(() =>
+            {
+                hostExec = ReadBridgeOutbound(dirA)
+                    .Where(d => d.RootElement.GetProperty("type").GetString() == "BridgeExecute")
+                    .ToList();
+                return hostExec.Count > 0;
+            }, () => { host.Tick(); guest.Tick(); });
+            Assert.Equal(2, hostExec[0].RootElement.GetProperty("slot").GetInt32());
+
+            WriteBridgeInbound(dirA, "005_conf_b2.json",
+                """{"v":0,"type":"BridgeConfirmed","match":"m1","turn":2,"choice":"a_fam_1","slot":2,"glass":"G2","ended":true}""");
+
+            // Host MUST clear B's impossible 2nd pick, flush Host A's [0,1], and send all 3 GlassSelected events to Guest B!
+            PumpUntil(() =>
+                host.Engine.State.Phase == "BothSelected" &&
+                host.Engine.EmittedGlassSelected.Count == 3 &&
+                guest.ReceivedGlassSelected.Count == 3,
+                () => { host.Tick(); guest.Tick(); });
+
+            Assert.Equal(PlayerId.B, host.Engine.State.Board[2].SelectedBy);
+            Assert.Equal(PlayerId.A, host.Engine.State.Board[0].SelectedBy);
+            Assert.Equal(PlayerId.A, host.Engine.State.Board[1].SelectedBy);
+            Assert.False(host.Engine.State.Players[PlayerId.B].IsTwoHandsActive);
+            Assert.False(host.Engine.State.Players[PlayerId.A].IsTwoHandsActive);
+
+            // Guest Copy B becomes ready -> MUST dispatch ONLY slot=0 first (waiting for confirm before slot=1!).
+            WriteBridgeInbound(dirB, "001_ready_b.json",
+                """{"v":0,"type":"BridgeReady","match":"m1","turn":2,"choice":"b_fam_1","slots":[0,1],"busy":2,"boardHash":"h2"}""");
+
+            List<JsonDocument> guestExec1 = new();
+            PumpUntil(() =>
+            {
+                guestExec1 = ReadBridgeOutbound(dirB)
+                    .Where(d => d.RootElement.GetProperty("type").GetString() == "BridgeExecute")
+                    .ToList();
+                return guestExec1.Count > 0;
+            }, () => { host.Tick(); guest.Tick(); });
+            Assert.Single(guestExec1);
+            Assert.Equal(0, guestExec1[0].RootElement.GetProperty("slot").GetInt32());
+
+            // Confirm slot=0 on Copy B -> Guest sidecar immediately dispatches slot=1 as direct TwoHands extra execute!
+            WriteBridgeInbound(dirB, "002_conf_a0.json",
+                """{"v":0,"type":"BridgeConfirmed","match":"m1","turn":2,"choice":"b_fam_1","slot":0,"glass":"G0","ended":true}""");
+
+            List<JsonDocument> guestExec2 = new();
+            PumpUntil(() =>
+            {
+                guestExec2 = ReadBridgeOutbound(dirB)
+                    .Where(d => d.RootElement.GetProperty("type").GetString() == "BridgeExecute")
+                    .ToList();
+                return guestExec2.Count > 0;
+            }, () => { host.Tick(); guest.Tick(); });
+            Assert.Single(guestExec2);
+            Assert.Equal(1, guestExec2[0].RootElement.GetProperty("slot").GetInt32());
+        }
+        finally
+        {
+            try { Directory.Delete(dirA, true); } catch { }
+            try { Directory.Delete(dirB, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void DeckPreview_BridgeBoardState_SyncsBottlesEarlyWithoutTriggeringMidTurnShuffle()
+    {
+        string dirA = CreateTempDir("deckA");
+        string dirB = CreateTempDir("deckB");
+        try
+        {
+            using var host = new TwoCopyHostSession(
+                matchId: "m1", turn: 1, initialSeq: 3,
+                ipcDir: dirA, bindAddress: IPAddress.Loopback, port: 0, clearSpool: true);
+            using var guest = new TwoCopyGuestSession(dirB, clearSpool: true)
+            {
+                RequireBridgeReadyForRemoteExecute = false,
+            };
+
+            host.Start();
+            guest.Connect("127.0.0.1", host.BoundPort);
+            PumpUntil(() => host.Server.IsGuestConnected, () => { host.Tick(); guest.Tick(); });
+            host.OpenInitialChoice("c4", PlayerId.B, [0, 1, 2]);
+            PumpUntil(() => guest.LastChoiceRequestedForB?.Choice == "c4", () => { host.Tick(); guest.Tick(); });
+
+            int bvBefore = host.Engine.State.BoardVersion;
+
+            // Host emits reason="deck" during PlayDrinkToBoard -> forwarded to Guest WITHOUT bumping BoardVersion!
+            WriteBridgeInbound(dirA, "001_deck.json",
+                """{"v":0,"type":"BridgeBoardState","match":"m1","turn":1,"choice":"c4","boardHash":"deck_155","reason":"deck","slots":[{"slot":0,"drinkId":10,"alcohol":1,"multiplier":1.0,"asset":"A"},{"slot":1,"drinkId":20,"alcohol":5,"multiplier":1.0,"asset":"B"},{"slot":2,"drinkId":20,"alcohol":5,"multiplier":1.0,"asset":"C"}]}""");
+
+            PumpUntil(() => guest.LastSyncBoard?.BoardHash == "deck_155", () => { host.Tick(); guest.Tick(); });
+            Assert.Equal(bvBefore, host.Engine.State.BoardVersion);
+            Assert.Equal("c4", host.Engine.State.ActiveChoice?.Key.Choice);
+
+            // Followed by reason="placed" on the same turn -> still NOT a mid-turn Shuffle!
+            WriteBridgeInbound(dirA, "002_placed.json",
+                """{"v":0,"type":"BridgeBoardState","match":"m1","turn":1,"choice":"c4","boardHash":"placed_155","reason":"placed","slots":[{"slot":0,"drinkId":10,"alcohol":1,"multiplier":1.0,"asset":"A"},{"slot":1,"drinkId":20,"alcohol":5,"multiplier":1.0,"asset":"B"},{"slot":2,"drinkId":20,"alcohol":5,"multiplier":1.0,"asset":"C"}]}""");
+
+            PumpUntil(() => guest.LastSyncBoard?.BoardHash == "placed_155", () => { host.Tick(); guest.Tick(); });
+            Assert.Equal(bvBefore, host.Engine.State.BoardVersion);
+            Assert.Equal("c4", host.Engine.State.ActiveChoice?.Key.Choice);
+        }
+        finally
+        {
+            try { Directory.Delete(dirA, true); } catch { }
+            try { Directory.Delete(dirB, true); } catch { }
+        }
+    }
 }

@@ -22,6 +22,7 @@ public sealed class HostEngine
     public MatchState State { get; }
     public bool AutoAdvanceOpponentChoice { get; set; }
     public bool EnforceTrickAlcoholCost { get; set; }
+    public Func<PlayerId, IReadOnlyCollection<int>>? OpponentPreReservedSlotsProvider { get; set; }
     public int DemonLiverDeltaPerLevel { get; set; } = PlayerState.DefaultDemonLiverDeltaPerLevel;
     public IReadOnlyList<OutboundEnvelope> Outbox => _outbox;
     public IReadOnlyList<GlassSelectedEvent> EmittedGlassSelected => _emittedGlassSelected;
@@ -770,12 +771,12 @@ public sealed class HostEngine
         EmitToBoth(ProtocolJson.Serialize(ev));
     }
 
-    public ChoiceRequestedMessage OpenNextActorChoice(PlayerId nextActor, string? choiceId = null)
+    public ChoiceRequestedMessage OpenNextActorChoice(PlayerId nextActor, string? choiceId = null, int[]? allowedSlots = null)
     {
         if (State.ActiveChoice is { State: ChoiceState.Open or ChoiceState.Reserved or ChoiceState.Reconciling })
             throw new InvalidOperationException("Cannot open next actor choice while another choice is active.");
 
-        int[] remaining = State.GetAvailableSlots();
+        int[] remaining = allowedSlots ?? State.GetAvailableSlots();
         if (remaining.Length == 0)
             throw new InvalidOperationException("No available slots left on board.");
 
@@ -785,6 +786,24 @@ public sealed class HostEngine
             : choiceId;
 
         return OpenChoice(nextId, nextActor, remaining);
+    }
+
+    public CommandResult ApplyMidTurnStatusChange(PlayerId actor, int alcoholCurrent, int alcoholMax)
+    {
+        if (State.IsMatchEnded)
+            return new(false, "rejected", "match_ended");
+
+        if (State.IsPaused)
+            return new(false, "rejected", "match_paused");
+
+        if (alcoholMax <= 0)
+            return new(false, "rejected", "invalid_alcohol_max");
+
+        var player = State.Players[actor];
+        player.AlcoholCurrent = alcoholCurrent;
+        player.AlcoholMax = alcoholMax;
+        player.IsBusted = alcoholCurrent >= alcoholMax;
+        return new(true, "status_updated");
     }
 
     public MatchEndedEvent? ApplyTurnResolved(
@@ -800,15 +819,24 @@ public sealed class HostEngine
             return EmittedMatchEnded;
 
         bool isTurnStart = string.Equals(phase, "TurnStart", StringComparison.Ordinal);
+        bool isLimitOnly = string.Equals(phase, "PerkUpdated", StringComparison.Ordinal);
+        var playerA = State.Players[PlayerId.A];
+        var playerB = State.Players[PlayerId.B];
+
+        if (isLimitOnly)
+        {
+            playerA.AlcoholMax = alcoholMaxA;
+            playerB.AlcoholMax = alcoholMaxB;
+            return null;
+        }
+
         bool effectiveBustA = !isTurnStart && (bustedA || alcoholA >= alcoholMaxA);
         bool effectiveBustB = !isTurnStart && (bustedB || alcoholB >= alcoholMaxB);
 
-        var playerA = State.Players[PlayerId.A];
         playerA.AlcoholCurrent = alcoholA;
         playerA.AlcoholMax = alcoholMaxA;
         playerA.IsBusted = effectiveBustA;
 
-        var playerB = State.Players[PlayerId.B];
         playerB.AlcoholCurrent = alcoholB;
         playerB.AlcoholMax = alcoholMaxB;
         playerB.IsBusted = effectiveBustB;
@@ -933,14 +961,20 @@ public sealed class HostEngine
         var actorState = State.Players[record.Actor];
         if (actorState.TwoHandsExtraChoices > 0)
         {
-            if (remainingSlots.Length > 0)
+            var opponentPreReserved = OpponentPreReservedSlotsProvider?.Invoke(record.Actor);
+            int[] remainingForActor = opponentPreReserved is { Count: > 0 }
+                ? remainingSlots.Where(s => !opponentPreReserved.Contains(s)).ToArray()
+                : remainingSlots;
+
+            if (remainingForActor.Length > 0)
             {
                 actorState.TwoHandsExtraChoices--;
-                OpenNextActorChoice(record.Actor);
+                State.Phase = "SelectGlass";
+                OpenChoice($"c{_nextChoiceNumber++}", record.Actor, remainingForActor);
                 return new(true, "confirmed");
             }
 
-            // Last free glass was just taken: clear Two Hands without opening an empty ChoiceRequested.
+            // No free unreserved glasses left for a 2nd pick: clear Two Hands without deadlocking.
             actorState.TwoHandsExtraChoices = 0;
         }
 

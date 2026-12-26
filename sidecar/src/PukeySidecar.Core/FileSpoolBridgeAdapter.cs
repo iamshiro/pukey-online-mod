@@ -29,6 +29,7 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
+    private readonly object _writeLock = new();
     private readonly Func<DateTimeOffset> _clock;
     private int _callCount;
     private int _reconcileCount;
@@ -36,6 +37,7 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
     private int _syncBoardCount;
     private int _syncDrinkerStatusCount;
     private long _fileSequence;
+    private string _sessionNonce = Guid.NewGuid().ToString("N")[..8];
 
     public string IpcRootDirectory { get; }
     public string ToBridgeDirectory { get; }
@@ -51,6 +53,7 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
     public BridgeReadyMessage? LastReady { get; private set; }
     public BridgePlayerSelectedMessage? LastPlayerSelected { get; private set; }
     public BridgePlayerCheckedMessage? LastPlayerChecked { get; private set; }
+    public BridgePlayerStatusChangedMessage? LastPlayerStatusChanged { get; private set; }
     public BridgeBoardStateMessage? LastBoardState { get; private set; }
     public BridgeTurnResolvedMessage? LastTurnResolved { get; private set; }
     public Func<ChoiceKey, ChoiceKey>? HostToBridgeKeyMapper { get; set; }
@@ -92,10 +95,14 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
 
     public void ClearSpool()
     {
-        EnsureDirectories();
-        ClearDirectory(ToBridgeDirectory);
-        ClearDirectory(ToSidecarDirectory);
-        Interlocked.Exchange(ref _fileSequence, 0);
+        lock (_writeLock)
+        {
+            EnsureDirectories();
+            ClearDirectory(ToBridgeDirectory);
+            ClearDirectory(ToSidecarDirectory);
+            Interlocked.Exchange(ref _fileSequence, 0);
+            _sessionNonce = Guid.NewGuid().ToString("N")[..8];
+        }
     }
 
     public void ExecuteGlassSelection(ChoiceKey key, PlayerId actor, int slot)
@@ -279,6 +286,10 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
                 LastPlayerChecked = playerChecked;
                 return new BridgeProcessingOutcome(record, "bridge_player_checked");
 
+            case BridgePlayerStatusChangedMessage statusChanged:
+                LastPlayerStatusChanged = statusChanged;
+                return new BridgeProcessingOutcome(record, "bridge_player_status_changed");
+
             case BridgeBoardStateMessage boardState:
                 LastBoardState = boardState;
                 return new BridgeProcessingOutcome(record, "bridge_board_state");
@@ -419,21 +430,41 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
     private void WriteAtomicToBridge<T>(T message, string tag)
     {
         _ = tag;
-        EnsureDirectories();
-        long seq = Interlocked.Increment(ref _fileSequence);
-        string baseName = $"{seq:D6}";
-        string tmpPath = Path.Combine(ToBridgeDirectory, baseName + ".tmp");
-        string finalPath = Path.Combine(ToBridgeDirectory, baseName + ".json");
-
         string json = BridgeProtocolJson.Serialize(message);
-        File.WriteAllText(tmpPath, json, Utf8NoBom);
-        File.Move(tmpPath, finalPath, overwrite: true);
+        lock (_writeLock)
+        {
+            EnsureDirectories();
+            long seq = Interlocked.Increment(ref _fileSequence);
+            string baseName = $"{seq:D6}";
+            string tmpPath = Path.Combine(ToBridgeDirectory, baseName + ".tmp");
+            string finalPath = Path.Combine(ToBridgeDirectory, baseName + ".json");
 
-        // IAM-16: Write latest sequence pointer so a restarted Lua bridge never stalls waiting for 000001.json.
-        string latestTmp = Path.Combine(ToBridgeDirectory, "latest.seq.tmp");
-        string latestFinal = Path.Combine(ToBridgeDirectory, "latest.seq");
-        File.WriteAllText(latestTmp, seq.ToString(System.Globalization.CultureInfo.InvariantCulture), Utf8NoBom);
-        File.Move(latestTmp, latestFinal, overwrite: true);
+            WriteAtomicFileWithRetry(tmpPath, finalPath, json);
+
+            // IAM-16 / C5: Write latest sequence pointer + session nonce so a restarted Lua bridge
+            // or restarted Sidecar (even with N=1) never stalls waiting on stale sequence numbers.
+            string latestTmp = Path.Combine(ToBridgeDirectory, $"latest.{seq}.tmp");
+            string latestFinal = Path.Combine(ToBridgeDirectory, "latest.seq");
+            string latestContent = $"{seq.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{_sessionNonce}";
+            WriteAtomicFileWithRetry(latestTmp, latestFinal, latestContent);
+        }
+    }
+
+    private static void WriteAtomicFileWithRetry(string tmpPath, string finalPath, string content)
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                File.WriteAllText(tmpPath, content, Utf8NoBom);
+                File.Move(tmpPath, finalPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < 4)
+            {
+                Thread.Sleep(15);
+            }
+        }
     }
 
     private long DetectMaxBridgeSequence()
@@ -445,6 +476,25 @@ public sealed class FileSpoolBridgeAdapter : IBridgeAdapter
             if (long.TryParse(stem, out long parsed) && parsed > max)
                 max = parsed;
         }
+
+        // C5: Also inspect latest.seq so sequence numbers continue monotonically even after Lua consumed prior *.json files.
+        string latestPath = Path.Combine(ToBridgeDirectory, "latest.seq");
+        if (File.Exists(latestPath))
+        {
+            try
+            {
+                string raw = File.ReadAllText(latestPath, Utf8NoBom).Trim();
+                int colon = raw.IndexOf(':');
+                string numPart = colon >= 0 ? raw[..colon] : raw;
+                if (long.TryParse(numPart, out long parsedLatest) && parsedLatest > max)
+                    max = parsedLatest;
+            }
+            catch (IOException)
+            {
+                // Ignore transient read error on startup.
+            }
+        }
+
         return max;
     }
 

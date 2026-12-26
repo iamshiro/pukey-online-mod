@@ -17,12 +17,22 @@ public sealed class MainForm : Form
     private const int HtCaption = 0x2;
     private const int WmNcHitTest = 0x84;
     private const int ResizeBorder = 6;
+    private const int SwRestore = 9;
 
     [DllImport("user32.dll")]
     private static extern bool ReleaseCapture();
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -51,7 +61,7 @@ public sealed class MainForm : Form
 
     // Parsed live statuses
     private const int ProtocolVersion = 0;
-    private string _modVersion = "0.1.3";
+    private string _modVersion = "0.1.4";
     private string _roomRaw = "Вне комнаты";
     private string _hostStatus = "offline";
     private string _guestStatus = "offline";
@@ -67,10 +77,18 @@ public sealed class MainForm : Form
     private bool? _steamOverlayOn;
     private string _steamPeerName = "";
     private string _steamPeerId = "";
+    private string _localSteamId = "";
+    private string _localSteamName = "";
+    private string? _localSteamAvatar;
+    private string? _peerSteamAvatar;
+    private string _loadedPeerAvatarForId = "";
     private string? _matchOutcome;
     private ReleaseCheckResult? _latestRelease;
     private bool _checkingUpdate;
     private bool _installingUe4ss;
+    private int _installStep;
+    private int _installPct;
+    private string _installDetail = "";
 
     public MainForm()
     {
@@ -85,18 +103,18 @@ public sealed class MainForm : Form
         }
 
         Text = "PUKEY Online Launcher";
-        Size = new Size(1024, 740);
-        MinimumSize = new Size(900, 660);
+        Size = new Size(880, 560);
+        MinimumSize = new Size(880, 540);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.None;
-        BackColor = Color.FromArgb(14, 11, 22);
+        BackColor = Color.FromArgb(16, 12, 20);
         DoubleBuffered = true;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { /* ignore */ }
 
         _webView = new WebView2
         {
             Dock = DockStyle.Fill,
-            DefaultBackgroundColor = Color.FromArgb(14, 11, 22),
+            DefaultBackgroundColor = Color.FromArgb(16, 12, 20),
         };
         Controls.Add(_webView);
 
@@ -213,6 +231,7 @@ public sealed class MainForm : Form
                     foreach (var entry in _logHistory)
                         PostJson(new { type = "log", entry });
                     _ = CheckGitHubUpdateAsync(silent: true);
+                    _ = LoadLocalSteamProfileAsync();
                     break;
 
                 case "checkGitHubUpdate":
@@ -505,6 +524,77 @@ public sealed class MainForm : Form
         }
     }
 
+    private async Task LoadLocalSteamProfileAsync()
+    {
+        try
+        {
+            var local = await Task.Run(SteamAvatarService.DetectLocalSteamUser);
+            if (local is null || IsDisposed)
+                return;
+
+            BeginInvoke(() =>
+            {
+                _localSteamId = local.SteamId64;
+                if (!string.IsNullOrWhiteSpace(local.PersonaName))
+                    _localSteamName = local.PersonaName;
+                PushState();
+            });
+
+            var profile = await SteamAvatarService.GetProfileAsync(local.SteamId64, AppendLog);
+            if (profile is null || IsDisposed)
+                return;
+
+            BeginInvoke(() =>
+            {
+                if (!string.IsNullOrWhiteSpace(profile.PersonaName) && string.IsNullOrWhiteSpace(_localSteamName))
+                    _localSteamName = profile.PersonaName;
+                if (!string.IsNullOrWhiteSpace(profile.AvatarDataUrl))
+                    _localSteamAvatar = profile.AvatarDataUrl;
+                PushState();
+            });
+        }
+        catch
+        {
+            // Ignore Steam profile errors and use local bar placeholders.
+        }
+    }
+
+    private async Task LoadPeerSteamAvatarAsync(string peerId)
+    {
+        if (string.IsNullOrWhiteSpace(peerId) ||
+            string.Equals(_loadedPeerAvatarForId, peerId, StringComparison.Ordinal))
+            return;
+
+        _loadedPeerAvatarForId = peerId;
+        try
+        {
+            var profile = await SteamAvatarService.GetProfileAsync(peerId, AppendLog);
+            if (profile is null || IsDisposed)
+                return;
+
+            BeginInvoke(() =>
+            {
+                if (!string.Equals(_steamPeerId, peerId, StringComparison.Ordinal))
+                    return;
+
+                if (!string.IsNullOrWhiteSpace(profile.PersonaName) &&
+                    (string.IsNullOrWhiteSpace(_steamPeerName) || _steamPeerName == "Steam Friend"))
+                {
+                    _steamPeerName = profile.PersonaName;
+                }
+
+                if (!string.IsNullOrWhiteSpace(profile.AvatarDataUrl))
+                    _peerSteamAvatar = profile.AvatarDataUrl;
+
+                PushState();
+            });
+        }
+        catch
+        {
+            // Ignore peer avatar errors.
+        }
+    }
+
     private async Task InstallUe4ssUiAsync()
     {
         if (_installingUe4ss) return;
@@ -516,20 +606,46 @@ public sealed class MainForm : Form
         }
 
         _installingUe4ss = true;
+        _installStep = 1;
+        _installPct = 8;
+        _installDetail = "Подготовка…";
         PushState();
         PushToast("Скачиваю и устанавливаю UE4SS…", "info");
         try
         {
-            bool ok = await GitHubUpdater.InstallUe4ssAsync(gameDir, _config.ShowUe4ssConsole, AppendLog);
+            bool ok = await GitHubUpdater.InstallUe4ssAsync(
+                gameDir,
+                _config.ShowUe4ssConsole,
+                AppendLog,
+                onProgress: (step, pct, detail) =>
+                {
+                    if (IsDisposed) return;
+                    BeginInvoke(() =>
+                    {
+                        _installStep = step;
+                        _installPct = pct;
+                        _installDetail = detail;
+                        PushState();
+                    });
+                });
             if (ok)
             {
+                _installStep = 3;
+                _installPct = 92;
+                _installDetail = "Сверка SHA-256 и копирование мода…";
+                PushState();
+
                 string? sourceLua = GameModInstaller.ResolveHostSourceMainLua();
                 if (sourceLua is not null)
                 {
                     string role = IsHostRole() ? "host" : "guest";
                     GameModInstaller.InstallBridgeLuaAndRole(gameDir, sourceLua, role, AppendLog, _config.ShowUe4ssConsole);
                 }
-                PushToast("UE4SS и мод установлены!", "success");
+
+                _installStep = 4;
+                _installPct = 100;
+                _installDetail = "Готово";
+                PushToast("UE4SS, патч UE 5.8 и мод установлены!", "success");
             }
             else
             {
@@ -539,6 +655,9 @@ public sealed class MainForm : Form
         finally
         {
             _installingUe4ss = false;
+            _installStep = 0;
+            _installPct = 0;
+            _installDetail = "";
             PushState();
         }
     }
@@ -952,7 +1071,14 @@ public sealed class MainForm : Form
                     string rawName = mPeer.Groups[1].Value.Trim();
                     // Clean garbled ??? names if Windows console encoding mangled non-ASCII
                     _steamPeerName = rawName.All(c => c == '?' || c == '\uFFFD') ? "Steam Friend" : rawName;
-                    _steamPeerId = mPeer.Groups[2].Value;
+                    string newPeerId = mPeer.Groups[2].Value;
+                    if (!string.Equals(_steamPeerId, newPeerId, StringComparison.Ordinal))
+                    {
+                        _steamPeerId = newPeerId;
+                        _peerSteamAvatar = null;
+                        _loadedPeerAvatarForId = "";
+                        _ = LoadPeerSteamAvatarAsync(newPeerId);
+                    }
                     changed = true;
                 }
 
@@ -1046,13 +1172,52 @@ public sealed class MainForm : Form
         SetRunningState(false, pushState);
     }
 
+    private bool TryFocusRunningGame()
+    {
+        try
+        {
+            string[] names = ["PUKEY_GODDESS_SHOT_TRICK-Win64-Shipping", "PUKEY_GODDESS_SHOT_TRICK"];
+            foreach (string procName in names)
+            {
+                foreach (var p in Process.GetProcessesByName(procName))
+                {
+                    try
+                    {
+                        if (p.MainWindowHandle != IntPtr.Zero)
+                        {
+                            if (IsIconic(p.MainWindowHandle))
+                                ShowWindow(p.MainWindowHandle, SwRestore);
+                            SetForegroundWindow(p.MainWindowHandle);
+                            return true;
+                        }
+                    }
+                    finally
+                    {
+                        p.Dispose();
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to launch.
+        }
+        return false;
+    }
+
     private void LaunchGame()
     {
+        if (TryFocusRunningGame())
+        {
+            PushToast("Переключение в окно игры…", "info");
+            return;
+        }
+
         string gameDir = _config.GameDirectory.Trim();
         if (!GameModInstaller.IsValidGameDirectory(gameDir))
         {
             AppendLog("ОШИБКА: укажи корректную папку игры перед запуском.");
-            PushToast("Укажи папку игры в Настройках", "warn");
+            PushToast("Укажи папку игры в Установщике", "warn");
             return;
         }
 
@@ -1133,6 +1298,8 @@ public sealed class MainForm : Form
             _steamOverlayOn = null;
             _steamPeerName = "";
             _steamPeerId = "";
+            _peerSteamAvatar = null;
+            _loadedPeerAvatarForId = "";
         }
 
         if (pushState)
@@ -1203,8 +1370,19 @@ public sealed class MainForm : Form
             lanIps = GetLocalLanIpv4Addresses(),
             gameDirValid = GameModInstaller.IsValidGameDirectory(_config.GameDirectory),
             ue4ssInstalled = GameModInstaller.IsUe4ssInstalled(_config.GameDirectory),
+            ue58PatchApplied = GameModInstaller.IsUe58PatchApplied(_config.GameDirectory),
+            steamDllInstalled = GameModInstaller.IsSteamDllInstalled(_config.GameDirectory),
             installingUe4ss = _installingUe4ss,
+            installProgress = new
+            {
+                active = _installingUe4ss,
+                step = _installStep,
+                pct = _installPct,
+                detail = _installDetail,
+            },
             modInstalled = GameModInstaller.IsModInstalled(_config.GameDirectory),
+            modUpToDate = GameModInstaller.IsModUpToDate(_config.GameDirectory),
+            modShaShort = GameModInstaller.GetInstalledMainLuaSha256Short(_config.GameDirectory),
             modVersion = _modVersion,
             update = new
             {
@@ -1233,6 +1411,10 @@ public sealed class MainForm : Form
                 overlayOn = _steamOverlayOn,
                 peerName = _steamPeerName,
                 peerId = _steamPeerId,
+                localId = _localSteamId,
+                localName = _localSteamName,
+                localAvatar = _localSteamAvatar,
+                peerAvatar = _peerSteamAvatar,
             },
             matchOutcome = _matchOutcome,
             isMaximized = WindowState == FormWindowState.Maximized,

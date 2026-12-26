@@ -385,8 +385,13 @@ public sealed class SteamTransportTests
             _guestAcceptTask = Task.Run(() => AcceptLoopAsync(_guestListener, isHost: false, _cts.Token));
         }
 
+        private string _hostPeerName = "GuestB";
+        private string _guestPeerName = "HostA";
+
         public void SimulateFriendJoined(string hostId, string hostName, string guestId, string guestName)
         {
+            _hostPeerName = guestName;
+            _guestPeerName = hostName;
             _friendJoined = true;
             const string lobbyId = "109775241000000001";
             SendToHostControl(
@@ -468,7 +473,7 @@ public sealed class SteamTransportTests
                         string peerConn = _friendJoined ? "true" : "false";
                         string lobby = _friendJoined ? "109775241000000001" : "0";
                         string peerId = _friendJoined ? (isHost ? "76561198000000002" : "76561198000000001") : "0";
-                        string peerName = _friendJoined ? (isHost ? "GuestB" : "HostA") : "";
+                        string peerName = _friendJoined ? (isHost ? _hostPeerName : _guestPeerName) : "";
                         WriteLine(isHost, $$"""{"v":0,"type":"SteamStatus","steamReady":true,"overlayEnabled":true,"appId":4150720,"localSteamId":"76561198000000001","localName":"HostShiro","lobbyId":"{{lobby}}","isHost":{{(isHost ? "true" : "false")}},"peerSteamId":"{{peerId}}","peerName":"{{peerName}}","peerConnected":{{peerConn}}}""");
                         continue;
                     }

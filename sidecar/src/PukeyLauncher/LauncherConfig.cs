@@ -5,7 +5,7 @@ namespace PukeyLauncher;
 public sealed class LauncherConfig
 {
     public string Role { get; set; } = "host";
-    public string TransportMode { get; set; } = "lan"; // "steam" | "lan" | "relay"
+    public string TransportMode { get; set; } = "steam"; // "steam" | "lan" | "relay"
     public string HostIp { get; set; } = "192.168.1.209";
     public int MatchPort { get; set; } = 7777;
     public int SyncPort { get; set; } = 7778;

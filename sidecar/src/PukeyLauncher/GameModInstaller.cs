@@ -98,15 +98,52 @@ public static class GameModInstaller
         "HookAActorTick",
     ];
 
-    public static void ConfigureUe4ssConsole(string gameDir, bool showConsole, Action<string> log)
+    public static string? ResolveUe4ssSettingsIniPath(string? gameDir)
     {
+        if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
+            return null;
+
         string[] candidates =
         [
             Path.Combine(gameDir, "PUKEY_GODDESS_SHOT_TRICK", "Binaries", "Win64", "ue4ss", "UE4SS-settings.ini"),
             Path.Combine(gameDir, "ue4ss", "UE4SS-settings.ini"),
         ];
 
-        string? iniPath = candidates.FirstOrDefault(File.Exists);
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    public static bool IsUe58PatchApplied(string? gameDir)
+    {
+        string? iniPath = ResolveUe4ssSettingsIniPath(gameDir);
+        if (iniPath is null)
+            return false;
+
+        try
+        {
+            string text = File.ReadAllText(iniPath);
+            bool anyHookFound = false;
+            foreach (string hookKey in IncompatibleUe58Hooks)
+            {
+                var match = Regex.Match(text, $@"(?m)^\s*{hookKey}\s*=\s*(\d+)");
+                if (match.Success)
+                {
+                    anyHookFound = true;
+                    if (!string.Equals(match.Groups[1].Value, "0", StringComparison.Ordinal))
+                        return false;
+                }
+            }
+
+            return anyHookFound;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static void ConfigureUe4ssConsole(string gameDir, bool showConsole, Action<string> log)
+    {
+        string? iniPath = ResolveUe4ssSettingsIniPath(gameDir);
         if (iniPath is null)
             return;
 
@@ -171,6 +208,63 @@ public static class GameModInstaller
             return false;
         string luaPath = Path.Combine(ResolveBridgeScriptsDir(gameDir!), "main.lua");
         return File.Exists(luaPath);
+    }
+
+    public static bool IsSteamDllInstalled(string? gameDir)
+    {
+        if (!IsValidGameDirectory(gameDir))
+            return false;
+        string dllPath = Path.Combine(ResolveBridgeScriptsDir(gameDir!), "pukey_steam.dll");
+        return File.Exists(dllPath);
+    }
+
+    public static string? GetInstalledMainLuaSha256Short(string? gameDir)
+    {
+        if (!IsModInstalled(gameDir))
+            return null;
+        try
+        {
+            string luaPath = Path.Combine(ResolveBridgeScriptsDir(gameDir!), "main.lua");
+            return ComputeSha256(luaPath)[..12].ToLowerInvariant();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static bool IsModUpToDate(string? gameDir)
+    {
+        if (!IsModInstalled(gameDir))
+            return false;
+
+        try
+        {
+            string scriptsDir = ResolveBridgeScriptsDir(gameDir!);
+            string? srcLua = ResolveHostSourceMainLua();
+            if (srcLua is not null)
+            {
+                string destLua = Path.Combine(scriptsDir, "main.lua");
+                if (!string.Equals(ComputeSha256(srcLua), ComputeSha256(destLua), StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+
+            string? srcDll = ResolveSteamDllPath();
+            if (srcDll is not null)
+            {
+                string destDll = Path.Combine(scriptsDir, "pukey_steam.dll");
+                if (!File.Exists(destDll))
+                    return false;
+                if (!string.Equals(ComputeSha256(srcDll), ComputeSha256(destDll), StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static void InstallBridgeLuaAndRole(string gameDir, string sourceMainLuaPath, string role, Action<string> log, bool showUe4ssConsole = false)

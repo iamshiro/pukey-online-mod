@@ -477,7 +477,8 @@ public sealed class ReconnectT09Tests : IDisposable
         }
 
         Assert.True(File.Exists(latestPath));
-        Assert.Equal("5", File.ReadAllText(latestPath, Utf8NoBom).Trim());
+        string latestRaw = File.ReadAllText(latestPath, Utf8NoBom).Trim();
+        Assert.StartsWith("5:", latestRaw, StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(adapter.ToBridgeDirectory, "000005.json")));
 
         adapter.ClearSpool();

@@ -1,0 +1,3 @@
+{"v":0,"type":"ChoiceRequested","match":"m1","turn":7,"choice":"c7","actor":"B","slots":[0,1,2]}
+{"v":0,"type":"ChooseGlass","match":"m1","turn":7,"choice":"c7","slot":1}
+{"v":0,"type":"GlassSelected","match":"m1","turn":7,"choice":"c7","actor":"B","slot":1,"seq":12}
